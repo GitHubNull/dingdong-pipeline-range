@@ -34,6 +34,8 @@ jobs:
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
       version: ${{ steps.meta.outputs.version }}
+      major: ${{ steps.meta.outputs.major }}
+      minor: ${{ steps.meta.outputs.minor }}
       is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
     steps:
       - uses: actions/checkout@v7
@@ -68,9 +70,14 @@ jobs:
             echo "::error::版本不一致：tag base=${BASE}，crypto.Version=${GO_VER}，package.json=${FE_VER}"
             exit 1
           fi
+          MAJOR="${BASE%%.*}"
+          REST="${BASE#*.}"
+          MINOR="${REST%%.*}"
           {
             echo "tag=$TAG"
             echo "version=$BASE"
+            echo "major=$MAJOR"
+            echo "minor=$MINOR"
             echo "is_prerelease=$PRERELEASE"
           } >> "$GITHUB_OUTPUT"
 
@@ -158,10 +165,10 @@ jobs:
         run: |
           set -euo pipefail
           PKG="dingdong-pipeline-range-${TAG}-${TARGET_OS}-${TARGET_ARCH}"
-          mkdir -p "pkg/${PKG}/doc/guide" dist
+          mkdir -p "pkg/${PKG}/doc/usage" dist
           cp "tmp/build/dingdong-pipeline-range${EXT}" "pkg/${PKG}/"
           cp README.md CHANGELOG.md LICENSE DISCLAIMER.md DISCLAIMER.en.md "pkg/${PKG}/"
-          cp doc/guide/user-manual.md "pkg/${PKG}/doc/guide/"
+          cp doc/usage/*.md "pkg/${PKG}/doc/usage/"
           if [[ "$PKG_EXT" == "tar.gz" ]]; then
             tar -czf "dist/${PKG}.tar.gz" -C pkg "${PKG}"
             tar -tzf "dist/${PKG}.tar.gz" > /dev/null
@@ -224,9 +231,173 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  docs:
+    name: 生成使用教程（MD / HTML / PDF）
+    needs: [validate, verify]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.validate.outputs.tag }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: scripts/docs/package-lock.json
+      - name: 安装文档构建依赖
+        working-directory: scripts/docs
+        run: npm ci
+      - name: 生成合并版 Markdown 与自包含 HTML
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: node scripts/docs/build_guide.mjs --version "$VERSION" --out "$GITHUB_WORKSPACE/tmp/guide"
+      - name: 打印 A4 PDF 并校验三份产物
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          set -euo pipefail
+          BASE="dingdong-pipeline-range-guide-${VERSION}"
+          google-chrome --headless=new --no-sandbox --disable-gpu --disable-background-networking \
+            --disable-component-update --no-first-run --disable-features=NetworkPrediction \
+            --host-resolver-rules="MAP * ~NOTFOUND, EXCLUDE localhost" \
+            --no-pdf-header-footer \
+            --print-to-pdf="$GITHUB_WORKSPACE/tmp/guide/$BASE.pdf" \
+            "file://$GITHUB_WORKSPACE/tmp/guide/$BASE.html"
+          for ext in md html pdf; do
+            test -s "tmp/guide/$BASE.$ext"
+          done
+          grep -q '<html' "tmp/guide/$BASE.html"
+          [[ "$(head -c 4 "tmp/guide/$BASE.pdf")" == "%PDF" ]]
+          ls -lh tmp/guide/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-guide
+          path: tmp/guide/dingdong-pipeline-range-guide-*.*
+          if-no-files-found: error
+
+  docker:
+    name: 构建并发布 GHCR 一体化镜像
+    needs: [validate, verify, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.validate.outputs.tag }}
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        env:
+          TAG: ${{ needs.validate.outputs.tag }}
+          VERSION: ${{ needs.validate.outputs.version }}
+          MAJOR: ${{ needs.validate.outputs.major }}
+          MINOR: ${{ needs.validate.outputs.minor }}
+          PRERELEASE: ${{ needs.validate.outputs.is_prerelease }}
+        run: |
+          set -euo pipefail
+          IMAGE="ghcr.io/$(printf '%s' "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')/dingdong-pipeline-range"
+          if [[ "$PRERELEASE" == "true" ]]; then
+            TAGS="${IMAGE}:${TAG}"
+          else
+            TAGS="${IMAGE}:${TAG}
+          ${IMAGE}:${VERSION}
+          ${IMAGE}:${MAJOR}.${MINOR}
+          ${IMAGE}:${MAJOR}
+          ${IMAGE}:latest"
+          fi
+          {
+            echo "image=${IMAGE}"
+            echo "tags<<TAGSEOF"
+            printf '%s\n' "${TAGS}"
+            echo "TAGSEOF"
+          } >> "$GITHUB_OUTPUT"
+      - id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: |
+            org.opencontainers.image.title=dingdong-pipeline-range
+            org.opencontainers.image.description=叮咚 HTTP 代理流水线确定性报文安全靶场（S1–S10）
+            org.opencontainers.image.version=${{ needs.validate.outputs.tag }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.licenses=AGPL-3.0
+          cache-from: type=gha,scope=range
+          cache-to: type=gha,mode=max,scope=range
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist-linux-amd64
+          path: tmp/cli-artifact
+      - name: 按 digest 拉起容器做端到端冒烟（只读文件系统 + 非 root）
+        env:
+          IMAGE: ${{ steps.meta.outputs.image }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          docker pull "${IMAGE}@${DIGEST}"
+          [[ "$(docker image inspect "${IMAGE}@${DIGEST}" --format '{{.Config.User}}')" == "10001:10001" ]]
+          docker run -d --name range-smoke \
+            --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
+            -p 127.0.0.1:18098:18090 "${IMAGE}@${DIGEST}"
+          trap 'docker logs range-smoke || true; docker rm -f range-smoke > /dev/null 2>&1 || true' EXIT
+          READY=false
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18098/api/lab/health > /dev/null; then
+              READY=true
+              break
+            fi
+            sleep 1
+          done
+          [[ "$READY" == "true" ]]
+          for _ in $(seq 1 20); do
+            [[ "$(docker inspect --format '{{.State.Health.Status}}' range-smoke)" == "healthy" ]] && break
+            sleep 1
+          done
+          [[ "$(docker inspect --format '{{.State.Health.Status}}' range-smoke)" == "healthy" ]]
+          mkdir -p tmp/docker-smoke
+          tar -xzf tmp/cli-artifact/*.tar.gz -C tmp/docker-smoke
+          BIN="$(find tmp/docker-smoke -maxdepth 2 -type f -name dingdong-pipeline-range)"
+          "$BIN" records_reset --endpoint http://127.0.0.1:18098 > /dev/null
+          "$BIN" sample --scenario s1 --endpoint http://127.0.0.1:18098 > tmp/docker-smoke/s1.json
+          BODY="$(python3 -c 'import json;print(json.load(open("tmp/docker-smoke/s1.json"))["request"]["body"])')"
+          "$BIN" send --method POST --path /api/lab/secret/settlement --header 'Content-Type: text/plain' --body "$BODY" --endpoint http://127.0.0.1:18098 > tmp/docker-smoke/send.json
+          "$BIN" records --scenario s1 --wait-ms 5000 --endpoint http://127.0.0.1:18098 > tmp/docker-smoke/records.json
+          python3 - <<'PY'
+          import json
+          send = json.load(open("tmp/docker-smoke/send.json"))
+          recs = json.load(open("tmp/docker-smoke/records.json"))["records"]
+          assert send["status"] == 200, send
+          assert len(recs) == 1 and recs[0]["validation"]["ok"] is True, recs
+          print("DOCKER_SMOKE_OK:", recs[0]["id"], recs[0]["body_bytes"], recs[0]["response_bytes"])
+          PY
+      - name: 收集镜像摘要与 Compose 模板
+        env:
+          TAG: ${{ needs.validate.outputs.tag }}
+          IMAGE: ${{ steps.meta.outputs.image }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist-docker
+          printf '%s@%s\n' "${IMAGE}" "${DIGEST}" > "dist-docker/dingdong-pipeline-range-${TAG}-image-digest.txt"
+          sed "s|RANGE_TAG:-latest|RANGE_TAG:-${TAG}|" deploy/docker-compose.yml > dist-docker/docker-compose.yml
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-docker
+          path: dist-docker/*
+          if-no-files-found: error
+
   release:
     name: 发布 GitHub Release
-    needs: [validate, build]
+    needs: [validate, build, docs, docker]
     if: ${{ github.event_name == 'push' || !inputs.dry_run }}
     runs-on: ubuntu-latest
     permissions:
@@ -263,6 +434,11 @@ jobs:
           files: |
             dist/*.tar.gz
             dist/*.zip
+            dist/*.md
+            dist/*.html
+            dist/*.pdf
+            dist/*.yml
+            dist/*-image-digest.txt
             dist/SHA256SUMS.txt
           prerelease: ${{ needs.validate.outputs.is_prerelease }}
           fail_on_unmatched_files: true

@@ -94,10 +94,30 @@ done
 
 ### 📦 安装与校验
 
+**方式一：单二进制（零依赖）**
+
 1. 下载对应平台的压缩包（`linux-amd64.tar.gz` 或 `windows-amd64.zip`）并解压，无需安装 Go / Node 运行时。
 2. 在解压目录运行 `./dingdong-pipeline-range`（Windows 运行 `.\dingdong-pipeline-range.exe`），打开 <http://127.0.0.1:18090/>。
 3. 可用 `sha256sum -c SHA256SUMS.txt` 校验下载完整性。
 
-> 仅限本机授权测试：默认仅监听 `127.0.0.1`，所有内置密钥均为公开测试常量。使用即视为同意仓库内法律免责声明。
+**方式二：Docker 一体化镜像（linux/amd64 + linux/arm64）**
+
+```bash
+docker pull ghcr.io/githubnull/dingdong-pipeline-range:latest
+docker run -d --name dingdong-pipeline-range \
+  --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
+  -p 127.0.0.1:18090:18090 \
+  ghcr.io/githubnull/dingdong-pipeline-range:latest
+```
+
+也可下载本 Release 附带的 `docker-compose.yml` 执行 `docker compose up -d`。宿主机端口务必仅映射到 `127.0.0.1`。
+
+### 📚 使用教程（随版本发布）
+
+- `dingdong-pipeline-range-guide-*.md`：Markdown 源文档
+- `dingdong-pipeline-range-guide-*.html`：自包含离线网页（内嵌样式与图标，零外部请求）
+- `dingdong-pipeline-range-guide-*.pdf`：A4 排版 PDF（适合打印与分发）
+
+> 仅限本机授权测试：所有内置密钥均为公开测试常量，严禁公网暴露。使用即视为同意仓库内法律免责声明。
 EOF
 }

@@ -29,6 +29,8 @@
 - **🤖 AI 代理原生可驱动**：本机 Streamable HTTP MCP（`/mcp`）与 CLI 提供 **7 个 1:1 工具**（`info`、`sample`、`send`、`records`、`record`、`records_reset`、`logs`），与 REST API、Web UI 共享同一核心逻辑与存储。
 - **🔒 安全边界清晰**：默认仅监听 `127.0.0.1:18090`；请求体上限 1 MiB；`send` 仅允许 `/api/lab/*` 与回环代理，重定向逐跳校验（≤6 跳）；内存环形记录（200 条记录 / 2000 条日志），重启清空不落盘。
 - **📦 单二进制离线部署**：Go `embed.FS` 内嵌 Vue 前端，零外部 CDN / 字体 / 网络请求，编译产物约 9 MB，下载即跑。
+- **🐳 一体化 Docker 镜像**：多阶段构建推送 GHCR（`linux/amd64` + `linux/arm64`），非 root 用户 + 只读文件系统友好，内置健康检查。
+- **📚 三格式使用教程**：每次 Release 以 `doc/usage/` 为单源自动生成 **Markdown + 自包含 HTML + A4 PDF**，随版本归档下载。
 
 ## 🚀 快速开始
 
@@ -38,16 +40,28 @@
 
 ```bash
 # Linux
-tar -xzf dingdong-pipeline-range-v0.1.0-linux-amd64.tar.gz
-cd dingdong-pipeline-range-v0.1.0-linux-amd64
+tar -xzf dingdong-pipeline-range-v0.2.0-linux-amd64.tar.gz
+cd dingdong-pipeline-range-v0.2.0-linux-amd64
 sha256sum -c ../SHA256SUMS.txt  # 可选：在下载目录校验完整性
 ./dingdong-pipeline-range
 
 # Windows PowerShell
-Expand-Archive dingdong-pipeline-range-v0.1.0-windows-amd64.zip -DestinationPath .
-cd dingdong-pipeline-range-v0.1.0-windows-amd64
+Expand-Archive dingdong-pipeline-range-v0.2.0-windows-amd64.zip -DestinationPath .
+cd dingdong-pipeline-range-v0.2.0-windows-amd64
 .\dingdong-pipeline-range.exe
 ```
+
+### 使用 Docker 一体化镜像
+
+```bash
+docker run -d --name dingdong-pipeline-range \
+  --restart unless-stopped \
+  --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
+  -p 127.0.0.1:18090:18090 \
+  ghcr.io/githubnull/dingdong-pipeline-range:latest
+```
+
+> 宿主机端口务必仅映射到 `127.0.0.1`，避免将靶场暴露到局域网或公网。也可下载 Release 附带的 `docker-compose.yml` 执行 `docker compose up -d`。
 
 启动后访问 **<http://127.0.0.1:18090/>**。
 
@@ -97,7 +111,7 @@ cd dingdong-pipeline-range
 | **S9** | 失败路径与对照组 | 坏 base64 / 错 key / 缺 key / 错 IV、开关/禁用/方向不匹配不误伤 | `/api/lab/fail/*`、`/api/lab/plain/json` |
 | **S10** | 重放、重定向与 URL/头改写 | 重放 `preSend`、302 重定向链逐跳记录、`whoami` 全量头观测 | `/api/lab/whoami`、`/api/lab/redirect` |
 
-> 每张场景卡片在 Web 实验台中均附带**公开参数、样例明文、叮咚侧配置步骤与通过标准**。详见 [使用手册](doc/guide/user-manual.md)。
+> 每张场景卡片在 Web 实验台中均附带**公开参数、样例明文、叮咚侧配置步骤与通过标准**。详见 [场景配置与验证配方](doc/usage/scenarios.md)。
 
 ## 🤖 MCP 与 CLI 接入
 
@@ -141,11 +155,14 @@ CLI 默认输出机器可读 JSON，失败返回非零退出码；通过 `--endp
 │   ├── backend/          # Go 后端（crypto / codecs / scenarios / store / tools / mcp / server / cli / web）
 │   └── frontend/         # Vue 3 + Vite 6 + TypeScript 前端
 ├── test/                 # 全部测试：Go（*_test.go，含 -race）与前端 Vitest（frontend/*.spec.ts）
-├── scripts/              # build.sh / build.ps1 / dev.sh / test.sh
+├── scripts/              # build.sh / build.ps1 / dev.sh / test.sh 与 docs/（三格式教程生成器）
+├── deploy/               # docker-compose.yml（回环映射 + 只读加固）
+├── Dockerfile            # 一体化多阶段镜像（非 root Alpine）
 ├── .github/              # Actions 发版流水线（release.yml）与 Release Notes 脚本
 ├── doc/
 │   ├── ai/               # 专为 AI 代理编写的架构、契约、场景密钥与排障文档
-│   ├── guide/            # 面向人类的使用手册与二次开发维护手册
+│   ├── guide/            # 面向人类的二次开发与维护手册
+│   ├── usage/            # 使用教程单源（发布时合成 MD / HTML / PDF）
 │   ├── prd/              # 产品需求文档
 │   └── assets/           # 宣传横幅、Logo 与实测截图
 ├── tmp/                  # 临时文件、日志与构建产物（已 gitignore）
@@ -171,15 +188,15 @@ Windows 本机打包可执行 `.\scripts\build.ps1`。详细开发约定见 [开
 推送符合语义化版本的 Tag（须与 `src/backend/crypto/keys.go` 的 `Version` 及 `src/frontend/package.json` 的 `version` 基础版本一致）即可自动执行测试门禁、交叉编译、解包冒烟并发布 Release：
 
 ```bash
-git tag -a v0.1.0 -m "v0.1.0"
-git push origin v0.1.0
+git tag -a v0.2.0 -m "v0.2.0"
+git push origin v0.2.0
 ```
 
-也可在 GitHub Actions 页面手动运行 **Release** 工作流，输入已有 Tag 并勾选 `dry_run` 仅验证构建与冒烟、不创建 Release。产物压缩包内附 `README.md`、`CHANGELOG.md`、`LICENSE`、法律免责声明与使用手册，并附带 `SHA256SUMS.txt` 供完整性校验。
+也可在 GitHub Actions 页面手动运行 **Release** 工作流，输入已有 Tag 并勾选 `dry_run` 仅验证构建与冒烟、不创建 Release。Release 资产包含 Linux/Windows 压缩包、Markdown/HTML/PDF 三格式使用教程、`docker-compose.yml`、镜像 digest 与 `SHA256SUMS.txt`。
 
 ## 📚 文档导航
 
-- **人类用户**：[使用手册（含 S1 手把手配置与 S2–S10 配方）](doc/guide/user-manual.md) · [二次开发与维护手册](doc/guide/developer-guide.md)
+- **人类用户**：[快速开始](doc/usage/quickstart.md) · [S1 手把手配置与 S2–S10 配方](doc/usage/scenarios.md) · [CLI / MCP / Docker 部署](doc/usage/automation.md) · [二次开发与维护手册](doc/guide/developer-guide.md)
 - **AI 代理**：[文档索引](doc/ai/README.md) · [架构设计](doc/ai/architecture.md) · [API / MCP / CLI 契约](doc/ai/api-and-mcp-contract.md) · [场景与密钥参考](doc/ai/scenarios-and-keys.md) · [维护与排障](doc/ai/maintenance-and-debugging.md)
 - **需求原文**：[流水线靶场 PRD v1.1](doc/prd/2026-12-18-流水线靶场PRD.md)
 - **版本历史**：[CHANGELOG.md](CHANGELOG.md)

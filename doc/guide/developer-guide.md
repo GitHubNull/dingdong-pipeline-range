@@ -27,8 +27,11 @@ dingdong-pipeline-range/
 │   │   └── web/            # embed.go + dist/（构建时由前端 dist 同步）
 │   └── frontend/           # Vue 3 + Vite 工程
 ├── test/                   # 全部测试：Go（*_test.go）与前端（frontend/*.spec.ts）
-├── scripts/                # build.sh / build.ps1 / dev.sh / test.sh
-├── doc/                    # ai/（AI 文档）、guide/（人类文档）、prd/、assets/
+├── scripts/                # build.sh / build.ps1 / dev.sh / test.sh 与 docs/（三格式教程生成器）
+├── deploy/                 # docker-compose.yml（回环映射 + 只读文件系统加固）
+├── Dockerfile              # 多阶段一体化镜像（前端构建 → Go 交叉编译 → 非 root Alpine）
+├── .dockerignore           # 排除 tmp/、.git/、node_modules/ 与本地构建产物
+├── doc/                    # ai/（AI 文档）、guide/（开发文档）、usage/（使用教程单源）、prd/、assets/
 └── tmp/                    # 所有临时文件、日志与编译输出（已 gitignore）
 ```
 
@@ -93,9 +96,16 @@ dingdong-pipeline-range/
 2. **流水线阶段**：
    - `validate`：bash POSIX ERE 严格校验 SemVer（拒绝 `v0.1.0-beta.01` 等前导零预发布段），先剥离 `+build` 再判断是否预发布；同时强制校验 Tag 基础版本与 `src/backend/crypto/keys.go` 的 `Version`、`src/frontend/package.json` 的 `version` 三者一致。
    - `verify`：在干净 `ubuntu-latest` 环境执行 `./scripts/test.sh`（Go `-race` + Vitest + `vue-tsc` + `vite build`）。
-   - `build`：交叉编译 `linux-amd64`（`.tar.gz`）与 `windows-amd64`（`.zip`），压缩包内为独立目录（含二进制、README、CHANGELOG、LICENSE、中英文免责声明与使用手册）；Linux 包额外执行**解包零配置裸跑冒烟**（启动 18099 → 首页 `<div id="app">` → S1 样例发送 → 校验响应字节 SHA-256 与检查台记录一致）。
-   - `release`：汇总产物生成 `SHA256SUMS.txt`，按 Conventional Commits 生成中文分组 Release Notes，通过 `softprops/action-gh-release@v3` 发布（预发布 Tag 自动标记 `prerelease`）。
-3. **发版操作**：
+   - `build`：交叉编译 `linux-amd64`（`.tar.gz`）与 `windows-amd64`（`.zip`），压缩包内为独立目录（含二进制、README、CHANGELOG、LICENSE、中英文免责声明与 `doc/usage/`）；Linux 包额外执行**解包零配置裸跑冒烟**（启动 18099 → 首页 `<div id="app">` → S1 样例发送 → 校验响应字节 SHA-256 与检查台记录一致）。
+   - `docs`：以 `doc/usage/*.md` + `DISCLAIMER.md` 为单源，通过 `scripts/docs/build_guide.mjs` 合成 Markdown 与自包含 HTML（强制校验零外部资源加载），再用无头 Chrome（禁外联参数）打印 A4 PDF。
+   - `docker`：通过 `docker/build-push-action@v7` 构建 `linux/amd64` + `linux/arm64` 一体化镜像并推送 GHCR（正式版附带 `latest`/主次版本 Tag，预发布仅推完整 Tag）；随后按 digest 拉取镜像，在只读文件系统 + 非 root 容器内完成 S1 端到端冒烟，并产出锁定版本 Tag 的 `docker-compose.yml` 与镜像 digest 文件。
+   - `release`：汇总全部产物生成 `SHA256SUMS.txt`，按 Conventional Commits 生成中文分组 Release Notes，通过 `softprops/action-gh-release@v3` 发布（预发布 Tag 自动标记 `prerelease`）。
+3. **本地构建文档与镜像**：
+   ```bash
+   (cd scripts/docs && npm ci && node build_guide.mjs --version 0.2.0 --out ../../tmp/guide)
+   docker build -t dingdong-pipeline-range:local .
+   ```
+4. **发版操作**：
    ```bash
    # 先同步 crypto.Version、src/frontend/package.json 与 CHANGELOG.md，提交并推送 main
    git tag -a vX.Y.Z -m "vX.Y.Z"
@@ -112,8 +122,9 @@ dingdong-pipeline-range/
    - 实验台 S1 点击「发送样例请求」→ HTTP 200 且提示「与发出字节一致」。
    - 检查台出现 `rec-000001`（请求 88 B / 响应 152 B），打开详情弹窗能看到明文与 HEX/UTF-8 切换。
    - 「MCP / CLI 接入」页正常展示配置；切换 `EN`/`中` 无异常；浏览器控制台零 error / warn。
-5. 运行一次 CLI 冒烟：`records_reset → sample → send → records --wait-ms 5000 → logs → record → records_reset`。
-6. 若变更了接口、场景或目录，同步更新 `README.md`、`AGENTS.md`、`doc/ai/*` 与 `doc/guide/*`。
+5. 运行一次 CLI 冒烟：`records_reset → sample → send → records --scenario s1 --wait-ms 5000 → logs → record → records_reset`（覆盖「先发后等」长轮询）。
+6. 本地运行 `node scripts/docs/build_guide.mjs` 与 `docker build`，确认 HTML 无外部资源加载、PDF 为 A4 且容器以 `10001:10001` 健康运行。
+7. 若变更了接口、场景或目录，同步更新 `README.md`、`AGENTS.md`、`doc/ai/*`、`doc/usage/*` 与 `doc/guide/*`。
 
 ## 6. 设计取舍备忘
 

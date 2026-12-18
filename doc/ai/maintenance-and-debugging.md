@@ -18,7 +18,7 @@
 ### 新增 MCP / CLI 工具（需用户确认契约变更）
 1. 在 `tools/registry.go` 的 `toolNames`、`Definitions()` 与 `dispatch` 中注册，并编写 JSON Schema 与参数边界校验。
 2. 在 `cli/cli.go` 增加同名子命令（保持 1:1），更新 `test/mcp_cli_test.go` 的名称列表与一致性断言。
-3. 同步更新 `AccessView.vue`、`doc/ai/api-and-mcp-contract.md`、`doc/guide/user-manual.md` 与 `README.md`。
+3. 同步更新 `AccessView.vue`、`doc/ai/api-and-mcp-contract.md`、`doc/usage/automation.md` 与 `README.md`。
 
 ## 2. 测试规约
 
@@ -37,10 +37,13 @@
 
 ## 2.5 发版流水线（GitHub Actions）
 
-- **工作流**：`.github/workflows/release.yml`；Release Notes 脚本：`.github/scripts/gen-release-notes.sh`。
-- **改版本发版三步**：同步 `src/backend/crypto/keys.go` 的 `Version` 与 `src/frontend/package.json` 的 `version`（两者必须等于 Tag 去掉 `v`/预发布/`+build` 后的基础版本，否则 `validate` job 拒绝）→ 更新 `CHANGELOG.md` 并推送主分支 → 打附注 Tag `git tag -a vX.Y.Z` 并推送。
-- **本地预检**：修改 workflow 后先跑 `actionlint .github/workflows/release.yml`，并用 `bash -n` 检查 `.github/scripts/*.sh`；远端可用 `gh workflow run release.yml --ref main -f tag=<已有tag> -f dry_run=true` 验证完整构建与 Linux 解包冒烟而不创建 Release。
-- **权限边界**：顶层 `permissions: contents: read`，仅 `release` job 使用 `contents: write` + 内置 `GITHUB_TOKEN`，仓库无需配置任何 PAT 或第三方 Secret。
+- **工作流**：`.github/workflows/release.yml`；Release Notes 脚本：`.github/scripts/gen-release-notes.sh`；教程生成器：`scripts/docs/build_guide.mjs`；镜像定义：根目录 `Dockerfile` 与 `deploy/docker-compose.yml`。
+- **改版本发版三步**：同步 `src/backend/crypto/keys.go` 的 `Version`、`src/frontend/package.json` 与 `scripts/docs/package.json` 的 `version`（前两者必须等于 Tag 去掉 `v`/预发布/`+build` 后的基础版本，否则 `validate` job 拒绝）→ 更新 `CHANGELOG.md` 与 `doc/usage/*.md` 并推送主分支 → 打附注 Tag `git tag -a vX.Y.Z` 并推送。
+- **本地预检**：
+  - 工作流：用 PyYAML 提取所有 `run:` 块执行 `bash -n`，并检查 `.github/scripts/*.sh`；远端可用 `gh workflow run release.yml --ref main -f tag=<已有tag> -f dry_run=true` 完整预演。
+  - 三格式教程：`(cd scripts/docs && npm ci && node build_guide.mjs --version X.Y.Z --out ../../tmp/guide)`，再用无头 Chrome `--print-to-pdf` 输出 A4 PDF。
+  - 一体化镜像：`docker build -t dingdong-pipeline-range:local .`，运行时须 `-p 127.0.0.1:18090:18090`（容器内 `0.0.0.0` 仅供映射，宿主机严禁绑定非回环地址）。
+- **权限边界**：顶层 `permissions: contents: read`；仅 `docker` job 额外声明 `packages: write`，`release` job 声明 `contents: write`，均使用内置 `GITHUB_TOKEN`，仓库无需配置任何 PAT 或第三方 Secret。
 
 ## 3. 历史缺陷与防复发检查单
 
@@ -52,6 +55,7 @@
 | `gmsm` SM2 空明文死循环 / 短密文 panic | 上游库未做长度检查 | `SM2Encrypt` 拒绝空明文；`SM2Decrypt` 校验 `len≥97 && wire[0]==0x04` 并 `defer recover()` |
 | 压缩编解码输出为空或截断 | `return buf.Bytes(), w.Close()` 先取切片后 flush | 先 `if err := w.Close(); err != nil { return nil, err }`，再 `return buf.Bytes(), nil` |
 | `logs --wait-ms` 提前返回 `timed_out:false` | 非匹配级别日志唤醒了等待者 | `toolLogs` 在截止时间前循环 `Wait` + 重新 `Query`，直到有匹配日志或超时 |
+| 请求已入库后 `records --wait-ms` 仍返回空并等到超时 | `wait_ms > 0` 时先把 `sinceSeq` 设为当前最大 `seq`，跳过了已有匹配记录 | 先查已有匹配记录，命中立即返回；未命中才以查询前水位 `CurrentSeq()` 阻塞等待新记录；测试须同时覆盖「先等后发」与「先发后等」 |
 | 重启后浏览器仍连到旧逻辑 | `setsid` fork 导致 pidfile 记录的是包装进程 PID，旧进程占着 18090 | 用 `nohup <abs-bin> > <abs-log> 2>&1 </dev/null &`，并用 `ss -ltnp` 核对监听 PID 与二进制 mtime |
 | 干净克隆 `go vet` / `go test` 报 `pattern dist: cannot embed directory dist: contains no embeddable files` | `//go:embed dist` 忽略 `.gitkeep` 等点文件，本地残留的构建产物掩盖了空目录问题 | 使用 `//go:embed all:dist`；CI 先在前端构建前跑 Go 门禁，保留干净克隆编译路径覆盖 |
 

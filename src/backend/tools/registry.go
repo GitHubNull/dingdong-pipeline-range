@@ -171,22 +171,25 @@ func (s *Service) toolRecords(args map[string]any) (map[string]any, *laberr.Erro
 	if v, ok := args["validation_ok"].(bool); ok {
 		f.ValidationOK = &v
 	}
-	incremental := sinceID != "" || waitMs > 0
-	var sinceSeq uint64
+	var records []store.Record
 	if sinceID != "" {
 		for _, r := range s.Records.List(store.RecordFilter{Limit: 200}) {
 			if r.ID == sinceID {
-				sinceSeq = r.Seq
+				f.SinceSeq = r.Seq
 				break
 			}
 		}
 	} else if waitMs > 0 {
-		sinceSeq = s.Records.CurrentSeq()
+		watermark := s.Records.CurrentSeq()
+		if existing := s.Records.List(f); len(existing) > 0 {
+			records = existing
+		} else {
+			f.SinceSeq = watermark
+		}
 	}
-	if incremental {
-		f.SinceSeq = sinceSeq
+	if records == nil {
+		records = s.Records.List(f)
 	}
-	records := s.Records.List(f)
 	if waitMs > 0 && len(records) == 0 {
 		deadline := time.Now().Add(time.Duration(waitMs) * time.Millisecond)
 		for {

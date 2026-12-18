@@ -2,6 +2,22 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/) 与 [Conventional Commits](https://www.conventionalcommits.org/zh-hans/)。
 
+## [0.2.0] - 2026-12-19
+
+### ✨ 新功能
+
+- **一体化 Docker 镜像**：新增多阶段 `Dockerfile`（非 root `10001:10001` 精简 Alpine、内置健康检查、支持 `linux/amd64` 与 `linux/arm64`），发版自动推送 `ghcr.io/githubnull/dingdong-pipeline-range`（含 `latest`/主次版本 Tag），并附带加固版 `docker-compose.yml` 与镜像 digest 文件。
+- **三格式使用教程随版本发布**：以 `doc/usage/*.md` 与 `DISCLAIMER.md` 为单一事实源，自动生成合并版 Markdown、自包含离线 HTML（内嵌样式与图标、零外部资源加载）与 A4 PDF，上传至 GitHub Release。
+
+### 🐛 Bug 修复
+
+- **长轮询跳过已有记录**：修复 `records` 在请求已入库后携带 `wait_ms > 0` 会把水位设为当前最大 `seq` 导致返回空并等待超时的问题；现先查已有匹配记录，未命中才阻塞等待新记录。
+- **干净克隆编译失败**：`//go:embed dist` 改为 `//go:embed all:dist`，避免仅有 `.gitkeep` 时 Go 报 `contains no embeddable files`。
+
+### 👷 CI
+
+- 发版流水线新增 `docs`（MD/HTML/A4 PDF 生成与校验）与 `docker`（多架构构建推 GHCR + 只读非 root 容器端到端冒烟）两个 Job。
+
 ## [0.1.0] - 2026-12-19
 
 首个公开发布版本。
@@ -18,4 +34,5 @@
 
 - 新增 GitHub Actions 发版流水线：SemVer Tag 与双端版本一致性校验 → `go vet` + `go test -race` + Vitest + `vue-tsc` 全量门禁 → Linux/Windows 交叉编译打包 → 解包零配置冒烟 → 自动生成 Release Notes 与 `SHA256SUMS.txt` 并发布 GitHub Release。
 
+[0.2.0]: https://github.com/GitHubNull/dingdong-pipeline-range/releases/tag/v0.2.0
 [0.1.0]: https://github.com/GitHubNull/dingdong-pipeline-range/releases/tag/v0.1.0

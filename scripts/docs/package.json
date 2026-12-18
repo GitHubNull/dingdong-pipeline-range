@@ -1,0 +1,13 @@
+{
+  "name": "dingdong-pipeline-range-docs",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Build combined usage guide (Markdown + standalone HTML + A4 PDF)",
+  "scripts": {
+    "build": "node build_guide.mjs"
+  },
+  "dependencies": {
+    "marked": "18.4.2"
+  }
+}

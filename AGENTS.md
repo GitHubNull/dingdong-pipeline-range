@@ -17,8 +17,9 @@
 | `src/backend/` | Go 后端（`dingdong-pipeline-range/backend`） | 可导入普通包，**不使用 `internal/`**（测试在模块外） |
 | `src/frontend/` | Vue 3 + Vite 6 + TypeScript 前端 | 源码在 `src/frontend/src/` |
 | `test/` | 全部测试代码 | Go 测试在 `test/*.go`（独立 module + `replace`）；前端测试在 `test/frontend/*.spec.ts` |
-| `scripts/` | 辅助脚本 | `build.sh` / `build.ps1` / `dev.sh` / `test.sh` |
-| `doc/` | 文档 | `doc/ai/`（AI 向）、`doc/guide/`（人类向）、`doc/prd/`（需求）、`doc/assets/`（图片） |
+| `scripts/` | 辅助脚本 | `build.sh` / `build.ps1` / `dev.sh` / `test.sh`；`scripts/docs/`（单源教程生成器） |
+| `deploy/` + `Dockerfile` | 容器分发 | 多阶段构建非 root 镜像；宿主机端口仅映射 `127.0.0.1` |
+| `doc/` | 文档 | `doc/ai/`（AI 向）、`doc/guide/`（开发向）、`doc/usage/`（使用教程单源）、`doc/prd/`（需求）、`doc/assets/`（图片） |
 | `tmp/` | 临时文件、构建产物、日志 | 已 gitignore；**所有临时产物与日志只能放这里，且使用绝对路径** |
 
 ## 3. 编码硬约束
@@ -62,5 +63,5 @@
 - 维护与排障：[doc/ai/maintenance-and-debugging.md](doc/ai/maintenance-and-debugging.md)
 - 自动发版流水线：`.github/workflows/release.yml`（推 `v*` SemVer Tag 触发；Tag 基础版本须与 `crypto.Version` 和 `src/frontend/package.json` 一致，详见维护与排障 §2.5）
 - 版本更新日志：[CHANGELOG.md](CHANGELOG.md)
-- 人类使用手册：[doc/guide/user-manual.md](doc/guide/user-manual.md)
+- 人类使用教程：[doc/usage/quickstart.md](doc/usage/quickstart.md) · [scenarios.md](doc/usage/scenarios.md) · [automation.md](doc/usage/automation.md)
 - 人类开发维护手册：[doc/guide/developer-guide.md](doc/guide/developer-guide.md)

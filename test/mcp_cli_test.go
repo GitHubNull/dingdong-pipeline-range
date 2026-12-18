@@ -133,6 +133,12 @@ func TestLongPollingAndSendSecurity(t *testing.T) {
 	if lerr != nil || res["timed_out"] != false || res["count"].(int) == 0 || time.Since(start) > 1500*time.Millisecond {
 		t.Fatalf("expected immediate wakeup: %v %v", res, lerr)
 	}
+	// Existing match must return immediately even when wait_ms > 0
+	start = time.Now()
+	res, lerr = svc.Call(t.Context(), "records", map[string]any{"scenario": "s1", "wait_ms": 3000})
+	if lerr != nil || res["timed_out"] != false || res["count"].(int) != 1 || time.Since(start) > 300*time.Millisecond {
+		t.Fatalf("expected existing record without waiting: %v %v", res, lerr)
+	}
 	// Logs long-poll timeout
 	res, _ = svc.Call(t.Context(), "logs", map[string]any{"level": "error", "wait_ms": 120})
 	if res["timed_out"] != true {
@@ -191,6 +197,10 @@ func TestCLIAndMCPContractParity(t *testing.T) {
 	code, recs := runCLI("records", "--scenario", "s1")
 	if code != 0 || recs["count"].(float64) != 1 {
 		t.Fatalf("records failed: %v", recs)
+	}
+	code, recsWait := runCLI("records", "--scenario", "s1", "--wait-ms", "5000")
+	if code != 0 || recsWait["count"].(float64) != 1 || recsWait["timed_out"] != false {
+		t.Fatalf("records --wait-ms after send failed: %v", recsWait)
 	}
 	id := recs["records"].([]any)[0].(map[string]any)["id"].(string)
 	code, detail := runCLI("record", id)

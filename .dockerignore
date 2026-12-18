@@ -1,0 +1,10 @@
+.git
+.github
+tmp
+doc
+scripts/docs/node_modules
+node_modules
+src/frontend/node_modules
+src/frontend/dist
+src/backend/web/dist
+*.log
