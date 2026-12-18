@@ -53,6 +53,7 @@
 | 压缩编解码输出为空或截断 | `return buf.Bytes(), w.Close()` 先取切片后 flush | 先 `if err := w.Close(); err != nil { return nil, err }`，再 `return buf.Bytes(), nil` |
 | `logs --wait-ms` 提前返回 `timed_out:false` | 非匹配级别日志唤醒了等待者 | `toolLogs` 在截止时间前循环 `Wait` + 重新 `Query`，直到有匹配日志或超时 |
 | 重启后浏览器仍连到旧逻辑 | `setsid` fork 导致 pidfile 记录的是包装进程 PID，旧进程占着 18090 | 用 `nohup <abs-bin> > <abs-log> 2>&1 </dev/null &`，并用 `ss -ltnp` 核对监听 PID 与二进制 mtime |
+| 干净克隆 `go vet` / `go test` 报 `pattern dist: cannot embed directory dist: contains no embeddable files` | `//go:embed dist` 忽略 `.gitkeep` 等点文件，本地残留的构建产物掩盖了空目录问题 | 使用 `//go:embed all:dist`；CI 先在前端构建前跑 Go 门禁，保留干净克隆编译路径覆盖 |
 
 ## 4. 线上联调排障
 
