@@ -247,6 +247,12 @@ jobs:
       - name: 安装文档构建依赖
         working-directory: scripts/docs
         run: npm ci
+      - name: 安装 PDF 字体校验工具
+        run: |
+          if ! command -v pdffonts > /dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq poppler-utils
+          fi
       - name: 生成合并版 Markdown 与自包含 HTML
         env:
           VERSION: ${{ needs.validate.outputs.version }}
@@ -267,7 +273,12 @@ jobs:
             test -s "tmp/guide/$BASE.$ext"
           done
           grep -q '<html' "tmp/guide/$BASE.html"
+          grep -q 'data:font/woff2;base64,' "tmp/guide/$BASE.html"
           [[ "$(head -c 4 "tmp/guide/$BASE.pdf")" == "%PDF" ]]
+          pdffonts "tmp/guide/$BASE.pdf" | tee tmp/guide/pdffonts.txt
+          awk 'NR > 2 && $1 ~ /NotoSansCJKsc/ && $(NF-4) == "yes" && $(NF-2) == "yes" { found=1 } END { exit !found }' tmp/guide/pdffonts.txt
+          pdftotext -f 1 -l 1 "tmp/guide/$BASE.pdf" - | grep -q '叮咚流水线靶场使用教程'
+          rm -f tmp/guide/pdffonts.txt
           ls -lh tmp/guide/
       - uses: actions/upload-artifact@v7
         with:

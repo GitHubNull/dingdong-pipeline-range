@@ -2,11 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Marked } from 'marked';
+import subsetFont from 'subset-font';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, '..', '..');
 
-const CHAPTERS = [
+export const CHAPTERS = [
   { id: 'c1', file: 'doc/usage/quickstart.md', kicker: '第一部分', short: '快速开始' },
   { id: 'c2', file: 'doc/usage/scenarios.md', kicker: '第二部分', short: '场景配置与验证配方' },
   { id: 'c3', file: 'doc/usage/automation.md', kicker: '第三部分', short: '自动化接入与 Docker 部署' },
@@ -115,9 +116,27 @@ function escapeHtml(text) {
     .replace(/"/g, '&quot;');
 }
 
-function main() {
-  const opts = parseArgs(process.argv);
-  const tag = opts.version.startsWith('v') ? opts.version : `v${opts.version}`;
+function decodeEntities(text) {
+  const named = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+  return text.replace(/&(#x[0-9a-fA-F]+|#\d+|[a-zA-Z]+);/g, (full, entity) => {
+    if (entity.startsWith('#x')) return String.fromCodePoint(parseInt(entity.slice(2), 16));
+    if (entity.startsWith('#')) return String.fromCodePoint(parseInt(entity.slice(1), 10));
+    return named[entity] ?? full;
+  });
+}
+
+export function extractPlainText(html) {
+  const visible = html
+    .replace(/<style\b[\s\S]*?<\/style>/gi, '')
+    .replace(/<script\b[\s\S]*?<\/script>/gi, '')
+    .replace(/<svg\b[\s\S]*?<\/svg>/gi, '')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<[^>]+>/g, '');
+  return decodeEntities(visible);
+}
+
+export function buildGuide(versionInput) {
+  const tag = versionInput.startsWith('v') ? versionInput : `v${versionInput}`;
   const version = tag.replace(/^v/, '');
   const css = fs.readFileSync(path.join(scriptDir, 'guide.css'), 'utf8');
   const logoSvg = fs.readFileSync(path.join(repoRoot, 'doc/assets/logo.svg'), 'utf8')
@@ -191,6 +210,7 @@ function main() {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>叮咚流水线靶场使用教程（${escapeHtml(tag)}）</title>
   <style>
+/*__EMBEDDED_FONTS__*/
 ${css}
   </style>
 </head>
@@ -222,19 +242,61 @@ ${css}
 </html>
 `;
 
+  return { version, tag, date, baseName, combinedMarkdown, html, plainText: extractPlainText(html) };
+}
+
+async function embedFonts(html, plainText) {
+  const fontsDir = path.join(scriptDir, 'fonts');
+  const { chars } = JSON.parse(fs.readFileSync(path.join(fontsDir, 'charset.json'), 'utf8'));
+  const covered = new Set(chars);
+  const subsetText = `${plainText}${Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).join('')}`;
+  const missing = [...new Set(subsetText)].filter((ch) => !covered.has(ch));
+  if (missing.length > 0) {
+    throw new Error(
+      `教程包含字体子集未覆盖的字符（${missing.length} 个）: ${missing.slice(0, 20).join(' ')}\n`
+      + '请先运行 node scripts/docs/update-font.mjs 重新生成内嵌字体子集',
+    );
+  }
+
+  const faces = [];
+  for (const [weight, file] of [[400, 'NotoSansSC-Regular.woff2'], [700, 'NotoSansSC-Bold.woff2']]) {
+    const woff2 = await subsetFont(fs.readFileSync(path.join(fontsDir, file)), subsetText, { targetFormat: 'woff2' });
+    faces.push(
+      `@font-face {\n`
+      + `  font-family: "Guide Sans";\n`
+      + `  font-style: normal;\n`
+      + `  font-weight: ${weight};\n`
+      + `  font-display: block;\n`
+      + `  src: url(data:font/woff2;base64,${Buffer.from(woff2).toString('base64')}) format("woff2");\n`
+      + `}`,
+    );
+  }
+  return html.replace('/*__EMBEDDED_FONTS__*/', faces.join('\n'));
+}
+
+async function main() {
+  const opts = parseArgs(process.argv);
+  const guide = buildGuide(opts.version);
+  const html = await embedFonts(guide.html, guide.plainText);
+
   const externalRefs = html.match(/<(?:img|script|link|iframe|source|video|audio)\b[^>]*\b(?:src|href|srcset)\s*=\s*["']https?:\/\/[^"']*["']|url\(\s*["']?https?:\/\/|@import\s+["']https?:\/\//gi) ?? [];
   if (externalRefs.length > 0) {
     throw new Error(`HTML 含外部资源加载，违反离线自包含约束: ${externalRefs.join(', ')}`);
   }
 
   fs.mkdirSync(opts.out, { recursive: true });
-  fs.writeFileSync(path.join(opts.out, `${baseName}.md`), combinedMarkdown);
-  fs.writeFileSync(path.join(opts.out, `${baseName}.html`), html);
+  fs.writeFileSync(path.join(opts.out, `${guide.baseName}.md`), guide.combinedMarkdown);
+  fs.writeFileSync(path.join(opts.out, `${guide.baseName}.html`), html);
   fs.writeFileSync(
     path.join(opts.out, 'manifest.json'),
-    `${JSON.stringify({ version, tag, date, md: `${baseName}.md`, html: `${baseName}.html`, pdf: `${baseName}.pdf` }, null, 2)}\n`,
+    `${JSON.stringify({ version: guide.version, tag: guide.tag, date: guide.date, md: `${guide.baseName}.md`, html: `${guide.baseName}.html`, pdf: `${guide.baseName}.pdf` }, null, 2)}\n`,
   );
-  console.log(`使用教程已生成: ${baseName}.{md,html} → ${opts.out}`);
+  console.log(`使用教程已生成: ${guide.baseName}.{md,html}（HTML ${(Buffer.byteLength(html) / 1024).toFixed(1)} KiB）→ ${opts.out}`);
 }
 
-main();
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((err) => {
+    console.error(err.message ?? err);
+    process.exit(1);
+  });
+}

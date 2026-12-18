@@ -1,0 +1,15 @@
+{
+  "family": "Noto Sans CJK SC",
+  "upstream": "https://github.com/notofonts/noto-cjk",
+  "commit": "f8d157532fbfaeda587e826d4cd5b21a49186f7c",
+  "license": "SIL OFL 1.1（见 OFL.txt）",
+  "glyphCount": 706,
+  "files": {
+    "NotoSansSC-Regular.woff2": {
+      "bytes": 216372
+    },
+    "NotoSansSC-Bold.woff2": {
+      "bytes": 219888
+    }
+  }
+}

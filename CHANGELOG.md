@@ -2,6 +2,16 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/) 与 [Conventional Commits](https://www.conventionalcommits.org/zh-hans/)。
 
+## [0.2.1] - 2026-12-19
+
+### 🐛 Bug 修复
+
+- **PDF 中文方框乱码**：CI 运行环境缺少中文字体导致打印出的 PDF 未嵌入 CJK 字形；现将 Noto Sans CJK SC（SIL OFL 1.1）按教程字符子集化为 Regular/Bold WOFF2 并以 base64 内嵌进 HTML（含代码块中文回退），任何机器离线打开 HTML 或打印 PDF 均自带中文字体。
+
+### 👷 CI
+
+- `docs` Job 新增 PDF 中文字体强制门禁：校验 HTML 内嵌 WOFF2、`pdffonts` 存在已嵌入且带 ToUnicode 的 CJK 字体，且首页中文标题可被 `pdftotext` 正确提取。
+
 ## [0.2.0] - 2026-12-19
 
 ### ✨ 新功能
@@ -34,5 +44,6 @@
 
 - 新增 GitHub Actions 发版流水线：SemVer Tag 与双端版本一致性校验 → `go vet` + `go test -race` + Vitest + `vue-tsc` 全量门禁 → Linux/Windows 交叉编译打包 → 解包零配置冒烟 → 自动生成 Release Notes 与 `SHA256SUMS.txt` 并发布 GitHub Release。
 
+[0.2.1]: https://github.com/GitHubNull/dingdong-pipeline-range/releases/tag/v0.2.1
 [0.2.0]: https://github.com/GitHubNull/dingdong-pipeline-range/releases/tag/v0.2.0
 [0.1.0]: https://github.com/GitHubNull/dingdong-pipeline-range/releases/tag/v0.1.0

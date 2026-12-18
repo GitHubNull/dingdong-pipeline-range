@@ -41,7 +41,7 @@
 - **改版本发版三步**：同步 `src/backend/crypto/keys.go` 的 `Version`、`src/frontend/package.json` 与 `scripts/docs/package.json` 的 `version`（前两者必须等于 Tag 去掉 `v`/预发布/`+build` 后的基础版本，否则 `validate` job 拒绝）→ 更新 `CHANGELOG.md` 与 `doc/usage/*.md` 并推送主分支 → 打附注 Tag `git tag -a vX.Y.Z` 并推送。
 - **本地预检**：
   - 工作流：用 PyYAML 提取所有 `run:` 块执行 `bash -n`，并检查 `.github/scripts/*.sh`；远端可用 `gh workflow run release.yml --ref main -f tag=<已有tag> -f dry_run=true` 完整预演。
-  - 三格式教程：`(cd scripts/docs && npm ci && node build_guide.mjs --version X.Y.Z --out ../../tmp/guide)`，再用无头 Chrome `--print-to-pdf` 输出 A4 PDF。
+  - 三格式教程：`(cd scripts/docs && npm ci && node build_guide.mjs --version X.Y.Z --out ../../tmp/guide)`，再用无头 Chrome `--print-to-pdf` 输出 A4 PDF，并用 `pdffonts` / `pdftotext` 确认 CJK 字体已嵌入。新增生僻字导致子集缺字时运行 `node scripts/docs/update-font.mjs`。
   - 一体化镜像：`docker build -t dingdong-pipeline-range:local .`，运行时须 `-p 127.0.0.1:18090:18090`（容器内 `0.0.0.0` 仅供映射，宿主机严禁绑定非回环地址）。
 - **权限边界**：顶层 `permissions: contents: read`；仅 `docker` job 额外声明 `packages: write`，`release` job 声明 `contents: write`，均使用内置 `GITHUB_TOKEN`，仓库无需配置任何 PAT 或第三方 Secret。
 
@@ -58,6 +58,7 @@
 | 请求已入库后 `records --wait-ms` 仍返回空并等到超时 | `wait_ms > 0` 时先把 `sinceSeq` 设为当前最大 `seq`，跳过了已有匹配记录 | 先查已有匹配记录，命中立即返回；未命中才以查询前水位 `CurrentSeq()` 阻塞等待新记录；测试须同时覆盖「先等后发」与「先发后等」 |
 | 重启后浏览器仍连到旧逻辑 | `setsid` fork 导致 pidfile 记录的是包装进程 PID，旧进程占着 18090 | 用 `nohup <abs-bin> > <abs-log> 2>&1 </dev/null &`，并用 `ss -ltnp` 核对监听 PID 与二进制 mtime |
 | 干净克隆 `go vet` / `go test` 报 `pattern dist: cannot embed directory dist: contains no embeddable files` | `//go:embed dist` 忽略 `.gitkeep` 等点文件，本地残留的构建产物掩盖了空目录问题 | 使用 `//go:embed all:dist`；CI 先在前端构建前跑 Go 门禁，保留干净克隆编译路径覆盖 |
+| 发布的 PDF 中文全是方框，但本机生成正常 | `ubuntu-latest` 无 CJK 字体，Chrome 回退到 Liberation Sans 把汉字烘成 `.notdef`；本机装有 Noto CJK 造成假正常 | 将 Noto Sans CJK SC 子集 WOFF2（Regular/Bold）内嵌进 HTML `@font-face`；构建时校验 `charset.json` 全覆盖；CI 用 `pdffonts` + `pdftotext` 强制拦截无 CJK 字体的 PDF |
 
 ## 4. 线上联调排障
 

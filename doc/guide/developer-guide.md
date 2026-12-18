@@ -97,12 +97,12 @@ dingdong-pipeline-range/
    - `validate`：bash POSIX ERE 严格校验 SemVer（拒绝 `v0.1.0-beta.01` 等前导零预发布段），先剥离 `+build` 再判断是否预发布；同时强制校验 Tag 基础版本与 `src/backend/crypto/keys.go` 的 `Version`、`src/frontend/package.json` 的 `version` 三者一致。
    - `verify`：在干净 `ubuntu-latest` 环境执行 `./scripts/test.sh`（Go `-race` + Vitest + `vue-tsc` + `vite build`）。
    - `build`：交叉编译 `linux-amd64`（`.tar.gz`）与 `windows-amd64`（`.zip`），压缩包内为独立目录（含二进制、README、CHANGELOG、LICENSE、中英文免责声明与 `doc/usage/`）；Linux 包额外执行**解包零配置裸跑冒烟**（启动 18099 → 首页 `<div id="app">` → S1 样例发送 → 校验响应字节 SHA-256 与检查台记录一致）。
-   - `docs`：以 `doc/usage/*.md` + `DISCLAIMER.md` 为单源，通过 `scripts/docs/build_guide.mjs` 合成 Markdown 与自包含 HTML（强制校验零外部资源加载），再用无头 Chrome（禁外联参数）打印 A4 PDF。
+   - `docs`：以 `doc/usage/*.md` + `DISCLAIMER.md` 为单源，通过 `scripts/docs/build_guide.mjs` 合成 Markdown 与自包含 HTML（内嵌 Noto Sans CJK SC 子集化 WOFF2 与样式图标，强制校验零外部资源加载），再用无头 Chrome（禁外联参数）打印 A4 PDF，并用 `pdffonts` / `pdftotext` 强制校验 PDF 已嵌入 CJK 字体且中文可提取。若教程新增生僻字触发缺字报错，执行 `node scripts/docs/update-font.mjs` 重新生成 `scripts/docs/fonts/` 子集。
    - `docker`：通过 `docker/build-push-action@v7` 构建 `linux/amd64` + `linux/arm64` 一体化镜像并推送 GHCR（正式版附带 `latest`/主次版本 Tag，预发布仅推完整 Tag）；随后按 digest 拉取镜像，在只读文件系统 + 非 root 容器内完成 S1 端到端冒烟，并产出锁定版本 Tag 的 `docker-compose.yml` 与镜像 digest 文件。
    - `release`：汇总全部产物生成 `SHA256SUMS.txt`，按 Conventional Commits 生成中文分组 Release Notes，通过 `softprops/action-gh-release@v3` 发布（预发布 Tag 自动标记 `prerelease`）。
 3. **本地构建文档与镜像**：
    ```bash
-   (cd scripts/docs && npm ci && node build_guide.mjs --version 0.2.0 --out ../../tmp/guide)
+   (cd scripts/docs && npm ci && node build_guide.mjs --version 0.2.1 --out ../../tmp/guide)
    docker build -t dingdong-pipeline-range:local .
    ```
 4. **发版操作**：
@@ -123,7 +123,7 @@ dingdong-pipeline-range/
    - 检查台出现 `rec-000001`（请求 88 B / 响应 152 B），打开详情弹窗能看到明文与 HEX/UTF-8 切换。
    - 「MCP / CLI 接入」页正常展示配置；切换 `EN`/`中` 无异常；浏览器控制台零 error / warn。
 5. 运行一次 CLI 冒烟：`records_reset → sample → send → records --scenario s1 --wait-ms 5000 → logs → record → records_reset`（覆盖「先发后等」长轮询）。
-6. 本地运行 `node scripts/docs/build_guide.mjs` 与 `docker build`，确认 HTML 无外部资源加载、PDF 为 A4 且容器以 `10001:10001` 健康运行。
+6. 本地运行 `node scripts/docs/build_guide.mjs` 与 `docker build`，确认 HTML 无外部资源加载、PDF 为 A4 且 `pdffonts` 含已嵌入的 `NotoSansCJKsc` 字体（不能只看本机预览，本机装有 CJK 字体可能掩盖 CI 缺字体问题），容器以 `10001:10001` 健康运行。
 7. 若变更了接口、场景或目录，同步更新 `README.md`、`AGENTS.md`、`doc/ai/*`、`doc/usage/*` 与 `doc/guide/*`。
 
 ## 6. 设计取舍备忘
