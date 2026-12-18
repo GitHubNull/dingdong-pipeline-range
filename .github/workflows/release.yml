@@ -1,0 +1,268 @@
+name: Release
+
+'on':
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '已存在的语义化版本 tag（如 v0.1.0）'
+        required: true
+        type: string
+      dry_run:
+        description: '仅运行门禁、构建与解包冒烟，不创建 GitHub Release'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  GO_VERSION: '1.26.x'
+  NODE_VERSION: '24'
+  PNPM_VERSION: '10'
+
+jobs:
+  validate:
+    name: 校验 Tag 与版本一致性
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          TAG="${INPUT_TAG:-$REF_NAME}"
+          SEMVER_RE='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-((0|[1-9][0-9]*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9][0-9]*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*))*))?(\+([0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*))?$'
+          if ! [[ "$TAG" =~ $SEMVER_RE ]]; then
+            echo "::error::tag '${TAG}' 不符合语义化版本 vX.Y.Z[-PRERELEASE][+BUILD]"
+            exit 1
+          fi
+          if ! git rev-parse -q --verify "refs/tags/${TAG}^{commit}" >/dev/null; then
+            git fetch --force --quiet origin "refs/tags/${TAG}:refs/tags/${TAG}" || true
+          fi
+          git rev-parse -q --verify "refs/tags/${TAG}^{commit}" >/dev/null \
+            || { echo "::error::tag ${TAG} 不存在"; exit 1; }
+          V="${TAG#v}"
+          CORE="${V%%+*}"
+          BASE="${CORE%%-*}"
+          PRERELEASE=false
+          [[ "$CORE" == *-* ]] && PRERELEASE=true
+          GO_VER="$(awk -F'"' '/^[[:space:]]*Version[[:space:]]*=/{print $2; exit}' src/backend/crypto/keys.go)"
+          FE_VER="$(awk -F'"' '/^[[:space:]]*"version"[[:space:]]*:/{print $4; exit}' src/frontend/package.json)"
+          if [[ "$GO_VER" != "$BASE" || "$FE_VER" != "$BASE" ]]; then
+            echo "::error::版本不一致：tag base=${BASE}，crypto.Version=${GO_VER}，package.json=${FE_VER}"
+            exit 1
+          fi
+          {
+            echo "tag=$TAG"
+            echo "version=$BASE"
+            echo "is_prerelease=$PRERELEASE"
+          } >> "$GITHUB_OUTPUT"
+
+  verify:
+    name: 全量测试门禁
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.validate.outputs.tag }}
+      - uses: pnpm/action-setup@v6
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: src/frontend/pnpm-lock.yaml
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: |
+            src/backend/go.sum
+            test/go.sum
+      - name: 安装前端依赖
+        working-directory: src/frontend
+        run: pnpm install --frozen-lockfile
+      - name: 运行测试门禁（go vet + go test -race + vitest + vue-tsc + vite build）
+        run: bash scripts/test.sh
+
+  build:
+    name: 构建打包 (${{ matrix.goos }}-${{ matrix.goarch }})
+    needs: [validate, verify]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { goos: linux, goarch: amd64, ext: '', pkg_ext: tar.gz }
+          - { goos: windows, goarch: amd64, ext: '.exe', pkg_ext: zip }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.validate.outputs.tag }}
+      - uses: pnpm/action-setup@v6
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: src/frontend/pnpm-lock.yaml
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: src/backend/go.sum
+      - name: 安装前端依赖
+        working-directory: src/frontend
+        run: pnpm install --frozen-lockfile
+      - name: 构建前端并同步 go:embed 资源
+        run: |
+          set -euo pipefail
+          pnpm --dir src/frontend build
+          rm -rf src/backend/web/dist
+          mkdir -p src/backend/web/dist
+          cp -R src/frontend/dist/. src/backend/web/dist/
+      - name: 交叉编译单二进制
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: '0'
+          EXT: ${{ matrix.ext }}
+        run: |
+          set -euo pipefail
+          mkdir -p tmp/build
+          (cd src/backend && go build -trimpath -ldflags="-s -w" -o "$GITHUB_WORKSPACE/tmp/build/dingdong-pipeline-range${EXT}" .)
+      - name: 打包发布压缩包
+        env:
+          TAG: ${{ needs.validate.outputs.tag }}
+          EXT: ${{ matrix.ext }}
+          PKG_EXT: ${{ matrix.pkg_ext }}
+          TARGET_OS: ${{ matrix.goos }}
+          TARGET_ARCH: ${{ matrix.goarch }}
+        run: |
+          set -euo pipefail
+          PKG="dingdong-pipeline-range-${TAG}-${TARGET_OS}-${TARGET_ARCH}"
+          mkdir -p "pkg/${PKG}/doc/guide" dist
+          cp "tmp/build/dingdong-pipeline-range${EXT}" "pkg/${PKG}/"
+          cp README.md CHANGELOG.md LICENSE DISCLAIMER.md DISCLAIMER.en.md "pkg/${PKG}/"
+          cp doc/guide/user-manual.md "pkg/${PKG}/doc/guide/"
+          if [[ "$PKG_EXT" == "tar.gz" ]]; then
+            tar -czf "dist/${PKG}.tar.gz" -C pkg "${PKG}"
+            tar -tzf "dist/${PKG}.tar.gz" > /dev/null
+          else
+            (cd pkg && zip -qry "$GITHUB_WORKSPACE/dist/${PKG}.zip" "${PKG}")
+            unzip -tq "dist/${PKG}.zip" > /dev/null
+          fi
+          ls -lh dist/
+      - name: 解包零配置裸跑冒烟（Linux）
+        if: matrix.goos == 'linux'
+        env:
+          TAG: ${{ needs.validate.outputs.tag }}
+        run: |
+          set -euo pipefail
+          PKG="dingdong-pipeline-range-${TAG}-linux-amd64"
+          rm -rf tmp/smoke && mkdir -p tmp/smoke
+          tar -xzf "dist/${PKG}.tar.gz" -C tmp/smoke
+          BIN="$PWD/tmp/smoke/${PKG}/dingdong-pipeline-range"
+          LOG="$PWD/tmp/smoke/server.log"
+          "$BIN" serve --host 127.0.0.1 --port 18099 > "$LOG" 2>&1 &
+          SRV_PID=$!
+          trap 'kill "$SRV_PID" 2>/dev/null || true; wait "$SRV_PID" 2>/dev/null || true' EXIT
+          READY=false
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18099/ -o tmp/smoke/index.html; then
+              READY=true
+              break
+            fi
+            sleep 1
+          done
+          if [[ "$READY" != "true" ]]; then
+            cat "$LOG"
+            exit 1
+          fi
+          grep -q '<div id="app">' tmp/smoke/index.html
+          "$BIN" records_reset --endpoint http://127.0.0.1:18099 > /dev/null
+          "$BIN" sample --scenario s1 --endpoint http://127.0.0.1:18099 > tmp/smoke/s1.json
+          BODY="$(python3 -c 'import json;print(json.load(open("tmp/smoke/s1.json"))["request"]["body"])')"
+          "$BIN" send --method POST --path /api/lab/secret/settlement --header 'Content-Type: text/plain' --body "$BODY" --endpoint http://127.0.0.1:18099 > tmp/smoke/send.json
+          "$BIN" records --scenario s1 --wait-ms 5000 --endpoint http://127.0.0.1:18099 > tmp/smoke/records.json
+          python3 - <<'PY'
+          import base64, hashlib, json
+          send = json.load(open("tmp/smoke/send.json"))
+          recs = json.load(open("tmp/smoke/records.json"))["records"]
+          assert send["status"] == 200, send
+          assert len(recs) == 1, recs
+          rec = recs[0]
+          raw = base64.b64decode(send["body"]) if send["body_encoding"] == "base64" else send["body"].encode()
+          assert rec["status"] == 200, rec
+          assert rec["body_bytes"] == 88, rec
+          assert rec["response_bytes"] == len(raw) > 0, rec
+          assert rec["response_body_sha256"] == hashlib.sha256(raw).hexdigest(), rec
+          assert rec["validation"]["ok"] is True, rec
+          assert rec["id"] == send["record_id"], rec
+          print("SMOKE_OK:", rec["id"], rec["body_bytes"], rec["response_bytes"])
+          PY
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: 发布 GitHub Release
+    needs: [validate, build]
+    if: ${{ github.event_name == 'push' || !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.validate.outputs.tag }}
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: 'dist-*'
+          path: dist
+          merge-multiple: true
+      - name: 生成 SHA256SUMS
+        working-directory: dist
+        run: find . -maxdepth 1 -type f ! -name 'SHA256SUMS.txt' -printf '%P\0' | sort -z | xargs -0 -r sha256sum > SHA256SUMS.txt
+      - name: 生成 Release Notes
+        env:
+          TAG: ${{ needs.validate.outputs.tag }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          bash .github/scripts/gen-release-notes.sh "$TAG" > release_notes.md
+          cat release_notes.md
+      - name: 发布 GitHub Release
+        uses: softprops/action-gh-release@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: ${{ needs.validate.outputs.tag }}
+          name: '叮咚流水线靶场 ${{ needs.validate.outputs.tag }}'
+          body_path: release_notes.md
+          files: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/SHA256SUMS.txt
+          prerelease: ${{ needs.validate.outputs.is_prerelease }}
+          fail_on_unmatched_files: true

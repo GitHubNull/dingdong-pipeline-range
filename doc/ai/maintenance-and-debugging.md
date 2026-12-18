@@ -1,0 +1,65 @@
+# 维护、扩展与排障指南（AI 向）
+
+## 1. 常见扩展操作
+
+### 新增业务场景或端点
+1. 在 `src/backend/scenarios/` 新建或编辑 `sX.go`，实现 `func(in *Input) (*Output, *laberr.Error)`。
+2. 在 `router.go` 的 `Match` 中注册方法与路径模式，并在 `registry.go` 的 `catalog` 添加 `ScenarioMeta`
+   （端点、参数、叮咚配置步骤、预期现象）。
+3. 在 `samples.go` 的 `BuildSample` 中增加样例分支，确保 `expected.wire_body_sha256` 与实际发出字节一致。
+4. 在 `test/scenarios_test.go` 增加成功与失败分支测试，并校验存储记录中的 `ResponseBytes` / `ResponseBodySHA256`。
+5. 前端实验台会自动从 `/api/lab/meta` 渲染新场景卡片；若场景需要专用选择器，在 `ScenarioCard.vue` 中按 `scenario.id` 增加配置（注意单文件 ≤500 行）。
+
+### 新增对称算法或编解码器
+- 对称算法：在 `crypto/symmetric.go` 实现并加入 `SymmetricAlgorithms`，补充错误密钥/IV/nonce/篡改测试。
+- 编解码器：在 `codecs/codecs.go` 的 `Encode` / `Decode` 中实现。**流式压缩 writer 必须先 `w.Close()` 再读取 `buf.Bytes()`**，
+  否则尾部数据未 flush 会导致 `unexpected EOF` 或空输出。
+
+### 新增 MCP / CLI 工具（需用户确认契约变更）
+1. 在 `tools/registry.go` 的 `toolNames`、`Definitions()` 与 `dispatch` 中注册，并编写 JSON Schema 与参数边界校验。
+2. 在 `cli/cli.go` 增加同名子命令（保持 1:1），更新 `test/mcp_cli_test.go` 的名称列表与一致性断言。
+3. 同步更新 `AccessView.vue`、`doc/ai/api-and-mcp-contract.md`、`doc/guide/user-manual.md` 与 `README.md`。
+
+## 2. 测试规约
+
+- **Go 测试位置**：全部放在 `/test/`（`module dingdong-pipeline-range/test`，`replace dingdong-pipeline-range/backend => ../src/backend`）。
+  后端包保持可导出，不使用 `internal/`。
+- **运行命令**：
+  ```bash
+  ./scripts/test.sh                                  # 完整门禁（含 -race、vitest、vue-tsc、vite build）
+  (cd test && go test -race -run TestScenarioS1ToS3 -v ./...)
+  (cd src/frontend && pnpm exec vitest run --config vite.config.ts)
+  ```
+- **前端 Vitest 配置要点**：
+  - `vite.config.ts` 必须保留 `server.fs.allow: ['../..']`，否则 Vite 拒绝加载 `../../test/frontend/*.spec.ts`。
+  - `@vue/test-utils` 通过 `resolve.alias` 指向 `vue-test-utils.esm-bundler.mjs`，`tsconfig.json` 通过 `paths` 映射类型。
+  - `<Teleport to="body">` 渲染的弹窗须用 `document.body.querySelector(...)` 触发事件，不能用 `wrapper.find(...)`。
+
+## 2.5 发版流水线（GitHub Actions）
+
+- **工作流**：`.github/workflows/release.yml`；Release Notes 脚本：`.github/scripts/gen-release-notes.sh`。
+- **改版本发版三步**：同步 `src/backend/crypto/keys.go` 的 `Version` 与 `src/frontend/package.json` 的 `version`（两者必须等于 Tag 去掉 `v`/预发布/`+build` 后的基础版本，否则 `validate` job 拒绝）→ 更新 `CHANGELOG.md` 并推送主分支 → 打附注 Tag `git tag -a vX.Y.Z` 并推送。
+- **本地预检**：修改 workflow 后先跑 `actionlint .github/workflows/release.yml`，并用 `bash -n` 检查 `.github/scripts/*.sh`；远端可用 `gh workflow run release.yml --ref main -f tag=<已有tag> -f dry_run=true` 验证完整构建与 Linux 解包冒烟而不创建 Release。
+- **权限边界**：顶层 `permissions: contents: read`，仅 `release` job 使用 `contents: write` + 内置 `GITHUB_TOKEN`，仓库无需配置任何 PAT 或第三方 Secret。
+
+## 3. 历史缺陷与防复发检查单
+
+| 现象 | 根因 | 防护规则 |
+|---|---|---|
+| 检查台记录响应恒为 `0 B`、302 变 200 | `buildRecord` 在 `cw.Write(out.Body)` 之前执行 | 必须先写满内存 `captureWriter` → `buildRecord` → `Records.Add` → `flushTo` |
+| 检查台空白且日志刷 `invalid_params` | REST query 全是字符串，`limit="200"` 被 `intArg` 判为 -1 | `queryArgs` 对 `limit/wait_ms/since_seq/validation_ok` 做类型转换；测试须覆盖 REST query 入口 |
+| 纯 hex 的 RSA DER 被当作 base64 解析导致 nil key panic | 长度为 4 倍数的 hex 也是合法 base64 字符集 | `keyCandidates` 按 PEM → hex → base64 顺序尝试 ASN.1 解析，并对 nil key 显式拦截 |
+| `gmsm` SM2 空明文死循环 / 短密文 panic | 上游库未做长度检查 | `SM2Encrypt` 拒绝空明文；`SM2Decrypt` 校验 `len≥97 && wire[0]==0x04` 并 `defer recover()` |
+| 压缩编解码输出为空或截断 | `return buf.Bytes(), w.Close()` 先取切片后 flush | 先 `if err := w.Close(); err != nil { return nil, err }`，再 `return buf.Bytes(), nil` |
+| `logs --wait-ms` 提前返回 `timed_out:false` | 非匹配级别日志唤醒了等待者 | `toolLogs` 在截止时间前循环 `Wait` + 重新 `Query`，直到有匹配日志或超时 |
+| 重启后浏览器仍连到旧逻辑 | `setsid` fork 导致 pidfile 记录的是包装进程 PID，旧进程占着 18090 | 用 `nohup <abs-bin> > <abs-log> 2>&1 </dev/null &`，并用 `ss -ltnp` 核对监听 PID 与二进制 mtime |
+
+## 4. 线上联调排障
+
+1. **叮咚历史显示明文，但检查台 `body_sha256` 与客户端发出密文不一致？**
+   - 检查是否在拦截队列中修改过请求体（哪怕只改空白），或请求 `preSend` 图改变了字段顺序/编码。
+2. **配置流水线后靶场返回 400 `decrypt_failed`？**
+   - 先关闭叮咚总开关直连靶场，用 `sample` + `send` 验证裸链路 200；再逐项核对 `keyEncoding/ivEncoding`
+     （S1 为 `hex`）、`inputEncoding=base64`、`outputEncoding=raw` 以及钩子顺序（S5-B）。
+3. **MCP 客户端连不上 `/mcp`？**
+   - 确认使用 Streamable HTTP（URL 方式）而非 stdio；确认靶场进程正在监听 `18090`（`curl http://127.0.0.1:18090/api/lab/health`）。

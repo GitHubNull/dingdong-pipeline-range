@@ -1,0 +1,24 @@
+# Temporary files, logs, scratch scripts and local build artifacts
+tmp/
+
+# Dependencies
+node_modules/
+src/frontend/node_modules/
+
+# Frontend build output
+src/frontend/dist/
+
+# Embedded SPA bundle (rebuilt by scripts/build.sh; keep dir so go:embed works on fresh clone)
+src/backend/web/dist/*
+!src/backend/web/dist/.gitkeep
+
+# Test & coverage artifacts
+coverage/
+*.out
+*.test
+
+# Editor / OS files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
