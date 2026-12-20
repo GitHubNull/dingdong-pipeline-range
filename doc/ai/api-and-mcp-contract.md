@@ -69,7 +69,7 @@
 - **CLI**：`dingdong-pipeline-range info [--scenario s1]`
 
 ### 4.2 `sample`
-- **入参**：`scenario`（必填，`s1`–`s10`）、`algorithm?`、`encoding?`(`base64`|`hex`)、`order?`(`c1c3c2`|`c1c2c3`)、`variant?`、`codec?`、`message?`。
+- **入参**：`scenario`（必填，`s1`–`s14`）、`algorithm?`、`encoding?`(`base64`|`hex`)、`order?`(`c1c3c2`|`c1c2c3`)、`variant?`、`codec?`、`message?`。
 - **返回**：`{scenario, variant, request: {method, path, query?, headers, body, body_encoding}, expected, plaintext, notes}`。
   - `request.body_encoding` 为 `text` 或 `base64`（二进制压缩体如 gzip/zstd 使用 `base64`）。
   - `expected` 含 `status`、`validation_ok`、`wire_body_sha256`（发出文本字节的 SHA-256）等断言字段。

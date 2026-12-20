@@ -5,7 +5,7 @@
 | 文档 | 适合读者 | 内容 |
 |---|---|---|
 | [../usage/quickstart.md](../usage/quickstart.md) | 测试人员、安全研究者、叮咚用户 | 快速开始、启动方式（二进制 / Docker / 源码）、Web 控制台导览与安全边界 |
-| [../usage/scenarios.md](../usage/scenarios.md) | 流水线配置与验证人员 | S1 核心闭环手把手配置、S2–S10 速查配方、检查台字段判读 |
+| [../usage/scenarios.md](../usage/scenarios.md) | 流水线配置与验证人员 | S1 核心闭环手把手配置、S2–S14 速查配方、检查台字段判读 |
 | [../usage/automation.md](../usage/automation.md) | 自动化测试与 AI 接入人员 | CLI 验证、MCP 接入、Docker 一体化部署、Release 产物与校验、FAQ |
 | [developer-guide.md](developer-guide.md) | 二次开发者、维护者 | 开发环境、目录约定、日常开发、测试门禁、单二进制与 Docker 打包、自动发版流水线 |
 

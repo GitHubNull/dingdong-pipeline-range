@@ -6,12 +6,13 @@ import SegmentedControl from '../components/SegmentedControl.vue'
 import { api } from '../api'
 import { pushToast } from '../clipboard'
 import type { SampleResponse, ScenarioMeta, SendResponse } from '../types'
+import { buildAlgOptions, buildSampleOpts, buildVariantOptions, defaultVariant } from './scenarioVariants'
 
 const props = defineProps<{ scenario: ScenarioMeta; highlighted?: boolean }>()
 const emit = defineEmits<{ viewRecords: [string]; openRecord: [string]; viewKeys: [string] }>()
 
 const variant = ref(defaultVariant(props.scenario.id))
-const algorithm = ref(props.scenario.id === 's3' ? 'rsa-pkcs1' : 'aes-128-cbc')
+const algorithm = ref(props.scenario.id === 's3' || props.scenario.id === 's14' ? 'rsa-pkcs1' : 'aes-128-cbc')
 const encoding = ref('base64')
 const order = ref('c1c3c2')
 const loading = ref(false)
@@ -19,63 +20,17 @@ const showSample = ref(false)
 const lastSample = ref<SampleResponse | null>(null)
 const lastResult = ref<SendResponse | null>(null)
 
-function defaultVariant(id: string): string {
-  const map: Record<string, string> = {
-    s1: '', s4: 'display', s5: 'base64', s6: 'json', s7: 'json', s8: 'sign', s9: 'plain', s10: 'whoami',
-  }
-  return map[id] ?? ''
-}
+const variantOptions = computed(() => buildVariantOptions(props.scenario.id))
 
-const variantOptions = computed(() => {
-  switch (props.scenario.id) {
-    case 's1':
-      return [{ value: '', label: '合法密文请求' }, { value: 'plain', label: '明文对照 (400)' }]
-    case 's4':
-      return [{ value: 'display', label: '摘要对照' }, { value: 'binary', label: '二进制体' }, { value: 'derived', label: '派生密钥' }]
-    case 's5':
-      return [
-        ...['base64', 'base64url', 'hex', 'url', 'html', 'unicode', 'gzip', 'zlib', 'deflate', 'brotli', 'zstd'].map((c) => ({ value: c, label: c })),
-        { value: 'layered', label: '三层封装' },
-      ]
-    case 's6':
-      return [{ value: 'json', label: 'JSON' }, { value: 'form', label: 'Form' }, { value: 'header', label: 'Header' }, { value: 'query', label: 'URL Query' }]
-    case 's7':
-      return [{ value: 'json', label: 'JSON' }, { value: 'form', label: 'Form' }, { value: 'query', label: 'Query' }, { value: 'body', label: 'Body 正则' }, { value: 'fragmented', label: '碎片模板' }]
-    case 's8':
-      return [{ value: 'sign', label: '自定义签名' }, { value: 'obfuscate', label: 'XOR 混淆' }, { value: 'setvar', label: 'setVars 联动' }]
-    case 's9':
-      return [
-        { value: 'plain', label: '明文对照' }, { value: 'bad-cipher', label: '坏 Base64' },
-        { value: 'wrong-key', label: '错 Key' }, { value: 'no-key', label: '缺 Key' }, { value: 'wrong-iv', label: '错 IV' },
-      ]
-    case 's10':
-      return [{ value: 'whoami', label: 'Whoami 观测' }, { value: 'redirect', label: '重定向链' }]
-    default:
-      return []
-  }
-})
-
-const algOptions = computed(() => {
-  if (props.scenario.id === 's2') return ['aes-128-cbc', 'aes-192-cbc', 'aes-256-cbc', 'aes-128-gcm', 'aes-256-gcm', 'sm4-ecb', 'sm4-cbc']
-  if (props.scenario.id === 's3') return ['rsa-pkcs1', 'rsa-oaep-sha1', 'rsa-oaep-sha256', 'sm2']
-  return []
-})
+const algOptions = computed(() => buildAlgOptions(props.scenario.id, variant.value))
 
 function sampleOpts(): Record<string, string> {
-  const opts: Record<string, string> = {}
-  if (algOptions.value.length) {
-    opts.algorithm = algorithm.value
-    opts.encoding = encoding.value
-    if (props.scenario.id === 's3') opts.order = order.value
-  } else if (variantOptions.value.length) {
-    if (props.scenario.id === 's5') {
-      if (variant.value === 'layered') opts.variant = 'layered'
-      else opts.codec = variant.value
-    } else if (variant.value) {
-      opts.variant = variant.value
-    }
-  }
-  return opts
+  return buildSampleOpts(props.scenario.id, {
+    variant: variant.value,
+    algorithm: algorithm.value,
+    encoding: encoding.value,
+    order: order.value,
+  })
 }
 
 async function previewSample() {
@@ -145,7 +100,7 @@ const statusMatches = computed(() => {
     <div class="sc-section">
       <div class="sc-section-head">
         <h3 class="sc-subtitle"><AppIcon name="key" :size="14" /> 公开测试参数</h3>
-        <button class="btn btn-sm" @click="emit('viewKeys', scenario.id === 's3' ? 'rsa' : 'symmetric')">
+        <button class="btn btn-sm" @click="emit('viewKeys', scenario.id === 's3' || scenario.id === 's14' ? 'rsa' : 'symmetric')">
           <AppIcon name="lock" :size="13" />
           完整密钥材料
         </button>
@@ -170,7 +125,7 @@ const statusMatches = computed(() => {
             <option value="base64">base64</option>
             <option value="hex">hex</option>
           </select>
-          <select v-if="scenario.id === 's3' && algorithm === 'sm2'" v-model="order" class="select" aria-label="SM2 密文顺序">
+          <select v-if="(scenario.id === 's3' || (scenario.id === 's14' && variant === 'mixed')) && algorithm === 'sm2'" v-model="order" class="select" aria-label="SM2 密文顺序">
             <option value="c1c3c2">c1c3c2</option>
             <option value="c1c2c3">c1c2c3</option>
           </select>
@@ -242,7 +197,7 @@ const statusMatches = computed(() => {
 
 <style scoped>
 .scenario-card {
-  scroll-margin-top: 76px;
+  scroll-margin-top: 96px;
   overflow: hidden;
   transition: box-shadow 0.25s, border-color 0.25s;
 }
@@ -361,11 +316,16 @@ const statusMatches = computed(() => {
 }
 .param-key {
   font-size: 11px;
+  line-height: 1.35;
   color: var(--text-muted);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .param-val {
   font-size: 12px;
   color: var(--text-primary);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .sc-send-panel {
   padding: 14px 22px;

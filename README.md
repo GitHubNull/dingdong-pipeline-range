@@ -19,12 +19,13 @@
 
 ## ✨ 核心特性
 
-- **🎯 S1–S10 全特性覆盖（27 个业务端点）**
+- **🎯 S1–S14 全特性覆盖（45 个业务端点）**
   - **11 种编解码**：base64、base64url（带/不带填充）、hex、url、html、unicode（含非 BMP 代理对）、gzip、zlib、deflate、brotli、zstd。
   - **7 种对称算法**：AES-128/192/256-CBC（PKCS7）、AES-128/256-GCM（12B nonce + 16B tag）、SM4-ECB/CBC。
   - **非对称与国密**：RSA-2048（PKCS#1 v1.5、OAEP-SHA1、OAEP-SHA256，支持 PEM / DER-hex / DER-base64）+ SM2（`c1c3c2` / `c1c2c3`）。
   - **4 种摘要**：MD5、SHA-1、SHA-256、SM3（hex / base64 输出、自哈希写回、`saveAs` 派生密钥）。
   - **流水线语义**：5 类字段定位（`jsonPointer` / `formField` / `header` / `urlQuery` / `body`）、5 种 `extract` 来源 + 正则捕获组 + `template` 模板、`goScript` 自定义算法、`postReceive → preDisplay` 钩子拓扑顺序、图级原子 fail-open、重放 `preSend` 与多跳 302 重定向。
+  - **混合信封与同端点双向不同流派**：AES-128-CBC 请求体 + RSA-OAEP-SHA256 包裹 AES 密钥（响应信封兼容展示解密）；同一端点请求 AES 对称密文、响应 RSA / SM2 非对称密文，全部非法输入结构化 4xx。
 - **🖥️ 美观易用的 Web 控制台**：实验台（参数一键复制、样例发送/预览、SHA-256 一致性比对、叮咚配置步骤）+ 实时检查台（2.5s 自动刷新、过滤搜索、双栏报文详情、UTF-8/HEX 切换、JSON 导出）+ MCP/CLI 接入向导；默认中文，可切换 English。
 - **🤖 AI 代理原生可驱动**：本机 Streamable HTTP MCP（`/mcp`）与 CLI 提供 **7 个 1:1 工具**（`info`、`sample`、`send`、`records`、`record`、`records_reset`、`logs`），与 REST API、Web UI 共享同一核心逻辑与存储。
 - **🔒 安全边界清晰**：默认仅监听 `127.0.0.1:18090`；请求体上限 1 MiB；`send` 仅允许 `/api/lab/*` 与回环代理，重定向逐跳校验（≤6 跳）；内存环形记录（200 条记录 / 2000 条日志），重启清空不落盘。
@@ -40,14 +41,14 @@
 
 ```bash
 # Linux
-tar -xzf dingdong-pipeline-range-v0.2.1-linux-amd64.tar.gz
-cd dingdong-pipeline-range-v0.2.1-linux-amd64
+tar -xzf dingdong-pipeline-range-v0.3.0-linux-amd64.tar.gz
+cd dingdong-pipeline-range-v0.3.0-linux-amd64
 sha256sum -c ../SHA256SUMS.txt  # 可选：在下载目录校验完整性
 ./dingdong-pipeline-range
 
 # Windows PowerShell
-Expand-Archive dingdong-pipeline-range-v0.2.1-windows-amd64.zip -DestinationPath .
-cd dingdong-pipeline-range-v0.2.1-windows-amd64
+Expand-Archive dingdong-pipeline-range-v0.3.0-windows-amd64.zip -DestinationPath .
+cd dingdong-pipeline-range-v0.3.0-windows-amd64
 .\dingdong-pipeline-range.exe
 ```
 
@@ -96,7 +97,7 @@ cd dingdong-pipeline-range
 |---|---|
 | ![实时检查台](doc/assets/screenshot-inspector.png) | ![MCP / CLI 接入](doc/assets/screenshot-access.png) |
 
-## 🧪 场景矩阵（S1–S10）
+## 🧪 场景矩阵（S1–S14）
 
 | 场景 | 名称 | 核心验证能力 | 代表端点 |
 |---|---|---|---|
@@ -110,6 +111,10 @@ cd dingdong-pipeline-range
 | **S8** | Go 脚本节点 | `goScript` 自定义签名、XOR 混淆、`setVars` 下游联动、脚本失败 fail-open | `/api/lab/custom/{sign,obfuscate,setvar}` |
 | **S9** | 失败路径与对照组 | 坏 base64 / 错 key / 缺 key / 错 IV、开关/禁用/方向不匹配不误伤 | `/api/lab/fail/*`、`/api/lab/plain/json` |
 | **S10** | 重放、重定向与 URL/头改写 | 重放 `preSend`、302 重定向链逐跳记录、`whoami` 全量头观测 | `/api/lab/whoami`、`/api/lab/redirect` |
+| **S11** | 分支路由与报文改写 | switch 端口路由、change 改写、range 0..10→0..100、textTemplate、httpResponse、timeRange | `/api/lab/flow/{route,rewrite,template,range,response,time-gate}` |
+| **S12** | 序列与解析 | split→join 折叠往返、json/xml/yaml/csv 校验、html 选择器提取素材 | `/api/lab/seq/split-join`、`/api/lab/parse/{json,xml,yaml,csv,html}` |
+| **S13** | 函数、网络与本地 IO | function dd-fn: 标记、httpRequest 回调 2xx/非 2xx、exec 输出回写、fileRead 素材 | `/api/lab/fn/echo`、`/api/lab/net/callback`、`/api/lab/exec/echo`、`/api/lab/file/roundtrip` |
+| **S14** | 混合信封与同端点对称→非对称 | AES 正文 + RSA-OAEP 包裹 AES 密钥（信封兼容 9B 展示解密）；同端点请求 AES / 响应 RSA 或 SM2 可选顺序与编码 | `POST /api/lab/hybrid/envelope`、`POST /api/lab/mixed/sym-asym` |
 
 > 每张场景卡片在 Web 实验台中均附带**公开参数、样例明文、叮咚侧配置步骤与通过标准**。详见 [场景配置与验证配方](doc/usage/scenarios.md)。
 
@@ -188,15 +193,15 @@ Windows 本机打包可执行 `.\scripts\build.ps1`。详细开发约定见 [开
 推送符合语义化版本的 Tag（须与 `src/backend/crypto/keys.go` 的 `Version` 及 `src/frontend/package.json` 的 `version` 基础版本一致）即可自动执行测试门禁、交叉编译、解包冒烟并发布 Release：
 
 ```bash
-git tag -a v0.2.1 -m "v0.2.1"
-git push origin v0.2.1
+git tag -a v0.3.0 -m "v0.3.0"
+git push origin v0.3.0
 ```
 
 也可在 GitHub Actions 页面手动运行 **Release** 工作流，输入已有 Tag 并勾选 `dry_run` 仅验证构建与冒烟、不创建 Release。Release 资产包含 Linux/Windows 压缩包、Markdown/HTML/PDF 三格式使用教程、`docker-compose.yml`、镜像 digest 与 `SHA256SUMS.txt`。
 
 ## 📚 文档导航
 
-- **人类用户**：[快速开始](doc/usage/quickstart.md) · [S1 手把手配置与 S2–S10 配方](doc/usage/scenarios.md) · [CLI / MCP / Docker 部署](doc/usage/automation.md) · [二次开发与维护手册](doc/guide/developer-guide.md)
+- **人类用户**：[快速开始](doc/usage/quickstart.md) · [S1 手把手配置与 S2–S14 配方](doc/usage/scenarios.md) · [CLI / MCP / Docker 部署](doc/usage/automation.md) · [二次开发与维护手册](doc/guide/developer-guide.md)
 - **AI 代理**：[文档索引](doc/ai/README.md) · [架构设计](doc/ai/architecture.md) · [API / MCP / CLI 契约](doc/ai/api-and-mcp-contract.md) · [场景与密钥参考](doc/ai/scenarios-and-keys.md) · [维护与排障](doc/ai/maintenance-and-debugging.md)
 - **需求原文**：[流水线靶场 PRD v1.1](doc/prd/2026-12-18-流水线靶场PRD.md)
 - **版本历史**：[CHANGELOG.md](CHANGELOG.md)

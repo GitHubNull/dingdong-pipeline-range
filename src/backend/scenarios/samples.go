@@ -35,8 +35,8 @@ func BuildSample(scenarioID string, opts SampleOptions) (*Sample, *laberr.Error)
 		if opts.Variant == "plain" {
 			return &Sample{
 				Scenario: "s1", Variant: map[string]any{"mode": "plain-control"},
-				Request: SampleRequest{Method: "POST", Path: "/api/lab/secret/settlement", Headers: map[string]string{"Content-Type": "text/plain"}, Body: plain, BodyEncoding: "text"},
-				Expected: map[string]any{"status": 400, "validation_ok": false, "error_code": "decrypt_failed"},
+				Request:   SampleRequest{Method: "POST", Path: "/api/lab/secret/settlement", Headers: map[string]string{"Content-Type": "text/plain"}, Body: plain, BodyEncoding: "text"},
+				Expected:  map[string]any{"status": 400, "validation_ok": false, "error_code": "decrypt_failed"},
 				Plaintext: plain, Notes: "明文对照：未走流水线加密时直接发明文，预期服务端返回 400。",
 			}, nil
 		}
@@ -44,8 +44,8 @@ func BuildSample(scenarioID string, opts SampleOptions) (*Sample, *laberr.Error)
 		body := string(encodePayload(enc, wire))
 		return &Sample{
 			Scenario: "s1", Variant: map[string]any{"encoding": enc},
-			Request: SampleRequest{Method: "POST", Path: "/api/lab/secret/settlement", Headers: map[string]string{"Content-Type": "text/plain"}, Body: body, BodyEncoding: "text"},
-			Expected: map[string]any{"status": 200, "validation_ok": true, "decrypted_contains": "DD-1001", "wire_body_sha256": sha256Sum([]byte(body))},
+			Request:   SampleRequest{Method: "POST", Path: "/api/lab/secret/settlement", Headers: map[string]string{"Content-Type": "text/plain"}, Body: body, BodyEncoding: "text"},
+			Expected:  map[string]any{"status": 200, "validation_ok": true, "decrypted_contains": "DD-1001", "wire_body_sha256": sha256Sum([]byte(body))},
 			Plaintext: plain, Notes: "合法 AES-128-CBC 密文请求；经叮咚代理且未改包放行时 wire_body_sha256 应与检查台 body_sha256 一致。",
 		}, nil
 	case "s2":
@@ -67,8 +67,8 @@ func BuildSample(scenarioID string, opts SampleOptions) (*Sample, *laberr.Error)
 		body := string(encodePayload(enc, wire))
 		return &Sample{
 			Scenario: "s2", Variant: map[string]any{"algorithm": alg, "encoding": enc},
-			Request: SampleRequest{Method: "POST", Path: "/api/lab/cipher/" + alg, Query: map[string]string{"enc": enc}, Headers: map[string]string{"Content-Type": "text/plain"}, Body: body, BodyEncoding: "text"},
-			Expected: map[string]any{"status": 200, "validation_ok": true, "decrypted_text": msg, "algorithm": alg, "wire_body_sha256": sha256Sum([]byte(body))},
+			Request:   SampleRequest{Method: "POST", Path: "/api/lab/cipher/" + alg, Query: map[string]string{"enc": enc}, Headers: map[string]string{"Content-Type": "text/plain"}, Body: body, BodyEncoding: "text"},
+			Expected:  map[string]any{"status": 200, "validation_ok": true, "decrypted_text": msg, "algorithm": alg, "wire_body_sha256": sha256Sum([]byte(body))},
 			Plaintext: msg, Notes: "使用 §6.2 规范 key/iv/nonce 加密；响应可用同算法同编码解出 echo。",
 		}, nil
 	case "s3":
@@ -102,8 +102,8 @@ func BuildSample(scenarioID string, opts SampleOptions) (*Sample, *laberr.Error)
 		}
 		return &Sample{
 			Scenario: "s3", Variant: map[string]any{"scheme": scheme, "encoding": enc, "order": order},
-			Request: SampleRequest{Method: "POST", Path: "/api/lab/envelope/" + scheme, Query: q, Headers: map[string]string{"Content-Type": "text/plain"}, Body: string(encodePayload(enc, wire)), BodyEncoding: "text"},
-			Expected: map[string]any{"status": 200, "validation_ok": true, "decrypted_text": plain, "scheme": scheme},
+			Request:   SampleRequest{Method: "POST", Path: "/api/lab/envelope/" + scheme, Query: q, Headers: map[string]string{"Content-Type": "text/plain"}, Body: string(encodePayload(enc, wire)), BodyEncoding: "text"},
+			Expected:  map[string]any{"status": 200, "validation_ok": true, "decrypted_text": plain, "scheme": scheme},
 			Plaintext: plain, Notes: "RSA/SM2 加密具有随机化，每次密文不同；服务端用固定私钥解出 nonce 与 voucher。",
 		}, nil
 	case "s4":
@@ -127,8 +127,8 @@ func BuildSample(scenarioID string, opts SampleOptions) (*Sample, *laberr.Error)
 			body := string(EncodeLayered([]byte(plain)))
 			return &Sample{
 				Scenario: "s5", Variant: map[string]any{"mode": "layered"},
-				Request: SampleRequest{Method: "POST", Path: "/api/lab/layered", Headers: map[string]string{"Content-Type": "text/plain"}, Body: body, BodyEncoding: "text"},
-				Expected: map[string]any{"status": 200, "validation_ok": true, "decrypted_text": plain},
+				Request:   SampleRequest{Method: "POST", Path: "/api/lab/layered", Headers: map[string]string{"Content-Type": "text/plain"}, Body: body, BodyEncoding: "text"},
+				Expected:  map[string]any{"status": 200, "validation_ok": true, "decrypted_text": plain},
 				Plaintext: plain, Notes: "wire = base64url_nopad(AES-128-CBC(base64(JSON)))，需按 postReceive→preDisplay 顺序还原。",
 			}, nil
 		}
@@ -159,8 +159,8 @@ func BuildSample(scenarioID string, opts SampleOptions) (*Sample, *laberr.Error)
 		}
 		return &Sample{
 			Scenario: "s5", Variant: map[string]any{"codec": codec},
-			Request: SampleRequest{Method: "POST", Path: "/api/lab/codec/" + codec, Headers: map[string]string{"Content-Type": codecs.ContentType(codec)}, Body: bodyStr, BodyEncoding: bodyEnc},
-			Expected: map[string]any{"status": 200, "validation_ok": true, "decrypted_text": plain, "codec": codec},
+			Request:   SampleRequest{Method: "POST", Path: "/api/lab/codec/" + codec, Headers: map[string]string{"Content-Type": codecs.ContentType(codec)}, Body: bodyStr, BodyEncoding: bodyEnc},
+			Expected:  map[string]any{"status": 200, "validation_ok": true, "decrypted_text": plain, "codec": codec},
 			Plaintext: plain, Notes: "压缩类编解码请求体以 body_encoding=base64 承载二进制字节。",
 		}, nil
 	case "s6":
@@ -175,7 +175,7 @@ func BuildSample(scenarioID string, opts SampleOptions) (*Sample, *laberr.Error)
 			plain := `{"hello":"pipeline","n":1}`
 			return &Sample{
 				Scenario: "s9", Variant: map[string]any{"mode": "plain"},
-				Request: SampleRequest{Method: "POST", Path: "/api/lab/plain/json", Headers: map[string]string{"Content-Type": "application/json"}, Body: plain, BodyEncoding: "text"},
+				Request:  SampleRequest{Method: "POST", Path: "/api/lab/plain/json", Headers: map[string]string{"Content-Type": "application/json"}, Body: plain, BodyEncoding: "text"},
 				Expected: map[string]any{"status": 200, "validation_ok": true}, Plaintext: plain,
 				Notes: "明文对照组：任意流水线配置（含定位失败）下均原样透传并返回 200。",
 			}, nil
@@ -189,16 +189,172 @@ func BuildSample(scenarioID string, opts SampleOptions) (*Sample, *laberr.Error)
 			return simpleGetSample("s10", "/api/lab/redirect?to=/api/lab/whoami&hops=2", "", "自动跟随 3 次跳转后落到 whoami；检查台可见 4 条独立记录。"), nil
 		}
 		return simpleGetSample("s10", "/api/lab/whoami", "", "回显 method/path/query/host/全量小写头与 body 摘要，用于验证重放 preSend 改写。"), nil
+	case "s11":
+		if opts.Variant == "route" {
+			plain := `{"kind":"a"}`
+			return &Sample{
+				Scenario: "s11", Variant: map[string]any{"mode": "route"},
+				Request:  SampleRequest{Method: "POST", Path: "/api/lab/flow/route", Headers: map[string]string{"Content-Type": "application/json"}, Body: plain, BodyEncoding: "text"},
+				Expected: map[string]any{"status": 200, "port": "0"}, Plaintext: plain,
+				Notes: "switch 分支验证：响应 port 为服务端视角的命中分支；change 改写 kind 后应变化。",
+			}, nil
+		}
+		plain := "dd-template:flow-ok"
+		return &Sample{
+			Scenario: "s11", Variant: map[string]any{"mode": "template"},
+			Request:  SampleRequest{Method: "POST", Path: "/api/lab/flow/template", Headers: map[string]string{"Content-Type": "text/plain"}, Body: plain, BodyEncoding: "text"},
+			Expected: map[string]any{"status": 200, "value": "flow-ok"}, Plaintext: plain,
+			Notes: "textTemplate 渲染落正文验证；正文缺 dd-template: 前缀时返回 400。",
+		}, nil
+	case "s12":
+		switch opts.Variant {
+		case "", "split-join":
+			plain := `["alpha","beta"]`
+			return &Sample{
+				Scenario: "s12", Variant: map[string]any{"mode": "split-join"},
+				Request:  SampleRequest{Method: "POST", Path: "/api/lab/seq/split-join", Headers: map[string]string{"Content-Type": "application/json"}, Body: plain, BodyEncoding: "text"},
+				Expected: map[string]any{"status": 200, "count": 2}, Plaintext: plain,
+				Notes: "split(array) → join(array) 往返校验；响应含 count 与 items_sha256。",
+			}, nil
+		case "json":
+			plain := `{"token":"tok-2026"}`
+			return &Sample{
+				Scenario: "s12", Variant: map[string]any{"mode": "json"},
+				Request:  SampleRequest{Method: "POST", Path: "/api/lab/parse/json", Headers: map[string]string{"Content-Type": "application/json"}, Body: plain, BodyEncoding: "text"},
+				Expected: map[string]any{"status": 200, "token": "tok-2026"}, Plaintext: plain,
+				Notes: "json 节点 extract(selector=token) 取回 token；响应头 X-Expected-Token 回传，缺非空 token 返回 400。",
+			}, nil
+		case "xml":
+			body := `<user><name>叮咚</name><tag>vip</tag><tag>beta</tag></user>`
+			return &Sample{
+				Scenario: "s12", Variant: map[string]any{"mode": "xml"},
+				Request:  SampleRequest{Method: "POST", Path: "/api/lab/parse/xml", Headers: map[string]string{"Content-Type": "application/xml"}, Body: body, BodyEncoding: "text"},
+				Expected: map[string]any{"status": 200, "name": "叮咚"}, Plaintext: body,
+				Notes: "xml 节点 toJson/fromJson 往返：发送 <user><name>…</name><tag>…</tag></user>，服务端回显 user.name / user.tag；结构不符 400。",
+			}, nil
+		case "yaml":
+			body := "token: tok-2026\n"
+			return &Sample{
+				Scenario: "s12", Variant: map[string]any{"mode": "yaml"},
+				Request:  SampleRequest{Method: "POST", Path: "/api/lab/parse/yaml", Headers: map[string]string{"Content-Type": "application/yaml"}, Body: body, BodyEncoding: "text"},
+				Expected: map[string]any{"status": 200, "token": "tok-2026"}, Plaintext: body,
+				Notes: "yaml 节点 toJson/fromJson 往返：发送含非空 token: 键的 YAML，服务端回显 token；缺 token 返回 400。",
+			}, nil
+		case "csv":
+			body := "name,age\n叮咚,3\n小明,5\n"
+			return &Sample{
+				Scenario: "s12", Variant: map[string]any{"mode": "csv"},
+				Request:  SampleRequest{Method: "POST", Path: "/api/lab/parse/csv", Headers: map[string]string{"Content-Type": "text/csv"}, Body: body, BodyEncoding: "text"},
+				Expected: map[string]any{"status": 200, "rows": 2}, Plaintext: body,
+				Notes: "csv 节点 parse/stringify 往返：发送 name,age 表头 CSV，服务端回显 rows 与 names；表头或列数不符返回 400。",
+			}, nil
+		case "html":
+			return &Sample{
+				Scenario: "s12", Variant: map[string]any{"mode": "html"},
+				Request:  SampleRequest{Method: "GET", Path: "/api/lab/parse/html", Headers: map[string]string{}, Body: "", BodyEncoding: "text"},
+				Expected: map[string]any{"status": 200},
+				Notes:     "确定性页面：li.item 三条（alpha/beta/gamma）与 a#link（https://example.test/next），供 html 节点选择器提取。",
+			}, nil
+		default:
+			return nil, laberr.BadRequest("unknown_variant", "s12 variant 仅支持 split-join|json|xml|yaml|csv|html")
+		}
+	case "s13":
+		plain := "dd-fn:payload-ok"
+		return &Sample{
+			Scenario: "s13", Variant: map[string]any{"mode": "fn"},
+			Request:  SampleRequest{Method: "POST", Path: "/api/lab/fn/echo", Headers: map[string]string{"Content-Type": "text/plain"}, Body: plain, BodyEncoding: "text"},
+			Expected: map[string]any{"status": 200, "payload": "payload-ok"}, Plaintext: plain,
+			Notes: "function 节点加工标记验证；另试 /api/lab/net/callback?code=201（httpRequest 目标）。",
+		}, nil
+	case "s14":
+		v := opts.Variant
+		if v == "" {
+			v = "hybrid"
+		}
+		switch v {
+		case "hybrid":
+			plain := `{"hello":"hybrid","n":1}`
+			wire, err := crypto.SymmetricEncrypt(s14SymAlg, []byte(plain))
+			if err != nil {
+				return nil, laberr.BadRequest("encrypt_failed", err.Error())
+			}
+			pub, err := crypto.ParseRSAPublicKey(crypto.RSAPubDERB64)
+			if err != nil {
+				return nil, laberr.BadRequest("encrypt_failed", err.Error())
+			}
+			wrapped, err := crypto.RSAEncrypt(s14KeyScheme, pub, crypto.Key128)
+			if err != nil {
+				return nil, laberr.BadRequest("encrypt_failed", err.Error())
+			}
+			body := string(encodePayload("base64", wire))
+			return &Sample{
+				Scenario: "s14",
+				Variant:  map[string]any{"mode": "hybrid", "algorithm": s14SymAlg, "scheme": s14KeyScheme, "key_header": s14KeyHeader},
+				Request: SampleRequest{
+					Method: "POST", Path: s14HybridPath,
+					Headers: map[string]string{"Content-Type": "text/plain", s14KeyHeader: base64.StdEncoding.EncodeToString(wrapped)},
+					Body:    body, BodyEncoding: "text",
+				},
+				Expected: map[string]any{
+					"status": 200, "validation_ok": true, "decrypted_text": plain,
+					"response_format": s14HybridFmt, "wire_body_sha256": sha256Sum([]byte(body)),
+				},
+				Plaintext: plain,
+				Notes:     "请求头 X-Wrapped-Key 为 RSA-OAEP-SHA256 封装的 AES 密钥（每次密文随机），请求体为 AES-128-CBC Base64。响应 JSON 的 headers.x-wrapped-key 与 body_text 可被示例 9B 解密展示。",
+			}, nil
+		case "mixed":
+			scheme := opts.Algorithm
+			if scheme == "" {
+				scheme = "rsa-pkcs1"
+			}
+			if !crypto.IsEnvelopeScheme(scheme) {
+				return nil, laberr.BadRequest("unknown_scheme", fmt.Sprintf("未知信封方案 %q", scheme))
+			}
+			enc := pickEnc(opts.Encoding)
+			order := opts.Order
+			if order == "" {
+				order = "c1c3c2"
+			}
+			if scheme == "sm2" && order != "c1c3c2" && order != "c1c2c3" {
+				return nil, laberr.BadRequest("invalid_order", "order 仅支持 c1c3c2 或 c1c2c3")
+			}
+			plain := `{"nonce":"nonce-20261218","voucher":"V-8801"}`
+			wire, err := crypto.SymmetricEncrypt(s14SymAlg, []byte(plain))
+			if err != nil {
+				return nil, laberr.BadRequest("encrypt_failed", err.Error())
+			}
+			body := string(encodePayload(enc, wire))
+			q := map[string]string{"scheme": scheme, "enc": enc}
+			if scheme == "sm2" {
+				q["order"] = order
+			}
+			return &Sample{
+				Scenario: "s14",
+				Variant:  map[string]any{"mode": "mixed", "request_algorithm": s14SymAlg, "response_scheme": scheme, "encoding": enc, "order": order},
+				Request: SampleRequest{
+					Method: "POST", Path: s14MixedPath, Query: q,
+					Headers: map[string]string{"Content-Type": "text/plain"}, Body: body, BodyEncoding: "text",
+				},
+				Expected: map[string]any{
+					"status": 200, "validation_ok": true, "decrypted_text": plain,
+					"request_algorithm": s14SymAlg, "response_scheme": scheme, "wire_body_sha256": sha256Sum([]byte(body)),
+				},
+				Plaintext: plain,
+				Notes:     "同端点双向不同流派：请求体为固定密钥 AES-128-CBC（" + enc + "）；响应为 " + scheme + " 公钥加密的 JSON，可用对应私钥解出 nonce/voucher 与双方算法标识。默认 scheme=rsa-pkcs1 与示例 5 配对。",
+			}, nil
+		default:
+			return nil, laberr.BadRequest("unknown_variant", "s14 variant 仅支持 hybrid|mixed")
+		}
 	default:
-		return nil, laberr.BadRequest("unknown_scenario", fmt.Sprintf("未知场景 %q，应为 s1–s10", scenarioID))
+		return nil, laberr.BadRequest("unknown_scenario", fmt.Sprintf("未知场景 %q，应为 s1–s14", scenarioID))
 	}
 }
 
 func simpleGetSample(scenario, path, plain, notes string) *Sample {
 	return &Sample{
 		Scenario: scenario, Variant: map[string]any{"path": path},
-		Request: SampleRequest{Method: "GET", Path: path, Headers: map[string]string{}, Body: "", BodyEncoding: "text"},
-		Expected: map[string]any{"status": 200, "validation_ok": true},
+		Request:   SampleRequest{Method: "GET", Path: path, Headers: map[string]string{}, Body: "", BodyEncoding: "text"},
+		Expected:  map[string]any{"status": 200, "validation_ok": true},
 		Plaintext: plain, Notes: notes,
 	}
 }

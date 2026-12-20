@@ -2,6 +2,25 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/) 与 [Conventional Commits](https://www.conventionalcommits.org/zh-hans/)。
 
+## [0.3.0] - 2026-12-20
+
+### ✨ 新功能
+
+- **S11–S14 场景扩展（45 个业务端点）**：配套叮咚流水线 24 个扩展节点与混合信封/异构双向加解密场景。
+  - **S11 分支路由与报文改写**：`/api/lab/flow/route`（服务端视角分支取证）、`/flow/rewrite`（头/正文/查询全量回显）、`/flow/template`（`dd-template:` 前缀校验）、`/flow/range`（0..100 数值校验）、`/flow/response`（`X-Rewrite-Me` 标记响应）、`/flow/time-gate`（服务器时间要素）。
+  - **S12 序列与解析**：`/api/lab/seq/split-join`（JSON 数组往返 count + items_sha256）、`/parse/{json,xml,yaml,csv}`（token/user/YAML/CSV 结构校验）、`/parse/html`（确定性 `li.item` / `a#link` 素材页）。
+  - **S13 函数、网络与本地 IO**：`/api/lab/fn/echo`（`dd-fn:` 前缀校验）、`/net/callback?code=`（按 code 返回状态与 `cb-<code>` token）、`/exec/echo`（`X-Exec-Marker` 头 + body_sha256）、`/file/roundtrip`（`dd-file:` 前缀校验）。
+  - **S14 混合信封与同端点对称→非对称**：`/api/lab/hybrid/envelope`（`X-Wrapped-Key` RSA-OAEP-SHA256 包裹 16B AES 密钥，正文 AES-128-CBC；响应为 `hybrid-envelope-v1` 外层 JSON，`headers.x-wrapped-key` + `body_text` 可直接用 9B 展示解密链解开）与 `/api/lab/mixed/sym-asym`（请求固定 AES-128-CBC，响应按 `scheme=rsa-pkcs1|rsa-oaep-sha1|rsa-oaep-sha256|sm2`、`enc=base64|hex`、`order=c1c3c2|c1c2c3` 非同流派加密；非法密文/空体/超长明文均结构化 4xx）。
+
+### 🐛 Bug 修复
+
+- **S12 场景卡片补齐全部端点样例**：新增 JSON / XML / YAML / CSV / HTML 提取变体按钮，可直接发送 `/api/lab/parse/{json,xml,yaml,csv,html}` 样例请求，不再只能发送 `seq/split-join`。
+- **左侧场景导航点击不滚动**：修复 `id` 透传覆盖场景卡片锚点 `card-<id>` 导致 `scrollIntoView` 找不到目标的问题；点击左侧导航现自动滚动到对应场景卡片并高亮。
+
+### 📝 文档
+
+- S5 配方与 PRD「同钩子两张图按序执行」改为**钩子启用互斥**口径（同一钩子全局至多一张启用图，多层封装放进一张启用图的节点拓扑）；README 场景矩阵扩为 S1–S14。
+
 ## [0.2.1] - 2026-12-19
 
 ### 🐛 Bug 修复
@@ -44,6 +63,7 @@
 
 - 新增 GitHub Actions 发版流水线：SemVer Tag 与双端版本一致性校验 → `go vet` + `go test -race` + Vitest + `vue-tsc` 全量门禁 → Linux/Windows 交叉编译打包 → 解包零配置冒烟 → 自动生成 Release Notes 与 `SHA256SUMS.txt` 并发布 GitHub Release。
 
+[0.3.0]: https://github.com/GitHubNull/dingdong-pipeline-range/releases/tag/v0.3.0
 [0.2.1]: https://github.com/GitHubNull/dingdong-pipeline-range/releases/tag/v0.2.1
 [0.2.0]: https://github.com/GitHubNull/dingdong-pipeline-range/releases/tag/v0.2.0
 [0.1.0]: https://github.com/GitHubNull/dingdong-pipeline-range/releases/tag/v0.1.0

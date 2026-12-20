@@ -337,7 +337,7 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: |
             org.opencontainers.image.title=dingdong-pipeline-range
-            org.opencontainers.image.description=叮咚 HTTP 代理流水线确定性报文安全靶场（S1–S10）
+            org.opencontainers.image.description=叮咚 HTTP 代理流水线确定性报文安全靶场（S1–S14）
             org.opencontainers.image.version=${{ needs.validate.outputs.tag }}
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.source=https://github.com/${{ github.repository }}

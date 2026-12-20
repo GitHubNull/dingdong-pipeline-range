@@ -7,7 +7,7 @@ import (
 
 const (
 	Name    = "dingdong-pipeline-range"
-	Version = "0.2.1"
+	Version = "0.3.0"
 
 	Key128ASCII = "0123456789abcdef"
 	Key192ASCII = "0123456789abcdef01234567"

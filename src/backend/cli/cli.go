@@ -60,7 +60,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		scenario := fs.String("scenario", "", "场景 ID 过滤")
 		build = func() map[string]any { return compactMap(map[string]any{"scenario": *scenario}) }
 	case "sample":
-		scenario := fs.String("scenario", "", "场景 ID（s1–s10，必填）")
+		scenario := fs.String("scenario", "", "场景 ID（s1–s14，必填）")
 		alg := fs.String("algorithm", "", "算法/方案")
 		enc := fs.String("encoding", "", "base64|hex")
 		order := fs.String("order", "", "c1c3c2|c1c2c3")

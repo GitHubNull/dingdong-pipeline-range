@@ -24,7 +24,7 @@
 │                            │             └─────────┬──────────┘  │
 │                            ▼                       ▼             │
 │               ┌───────────────────────────────────────────┐      │
-│               │ scenarios (S1–S10) → crypto / codecs      │      │
+│               │ scenarios (S1–S14) → crypto / codecs      │      │
 │               └────────────────────┬──────────────────────┘      │
 │                                    ▼                             │
 │               ┌───────────────────────────────────────────┐      │
@@ -45,7 +45,7 @@
 |---|---|---|
 | `main` | `main.go` | 无参或 `serve` 启动 HTTP 服务；其余参数分发到 `cli.Run` |
 | `server` | `server.go`, `capture.go` | 路由分发、1 MiB 请求体限制（`MaxBytesReader`）、panic 恢复、诊断头、响应缓冲入库、管理接口 |
-| `scenarios` | `types.go`, `router.go`, `registry.go`, `s1_s2.go`…`s9_s10.go`, `samples.go` | 业务端点路由匹配、S1–S10 校验/解密/加密逻辑、场景元数据、确定性样例生成 |
+| `scenarios` | `types.go`, `router.go`, `registry.go`, `s1_s2.go`…`s14_hybrid.go`, `samples.go` | 业务端点路由匹配、S1–S14 校验/解密/加密逻辑、场景元数据、确定性样例生成 |
 | `crypto` | `keys.go`, `symmetric.go`, `asymmetric.go`, `hash.go` | 7 种对称算法、RSA 3 填充、SM2 2 顺序、4 种摘要；统一解析 PEM / hex / base64 密钥 |
 | `codecs` | `codecs.go` | 11 种编解码（base64、base64url、hex、url、html、unicode、gzip、zlib、deflate、brotli、zstd） |
 | `tools` | `registry.go`, `send.go` | 7 个工具的 JSON Schema、分发、审计日志；`send` 的 SSRF 防护与重定向逐跳校验 |

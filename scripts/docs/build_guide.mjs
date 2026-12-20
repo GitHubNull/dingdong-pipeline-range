@@ -167,7 +167,7 @@ export function buildGuide(versionInput) {
   const combinedMarkdown = [
     `# 叮咚流水线靶场使用教程（${tag}）`,
     '',
-    `> 生成日期：${date} · 涵盖快速开始、S1–S10 配置配方、CLI/MCP 自动化、Docker 部署与法律免责声明。`,
+    `> 生成日期：${date} · 涵盖快速开始、S1–S14 配置配方、CLI/MCP 自动化、Docker 部署与法律免责声明。`,
     '> 仅限本机授权测试与合法用途，所有内置密钥均为公开测试常量。',
     '',
     '## 目录',

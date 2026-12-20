@@ -41,7 +41,6 @@ void nextTick
       <div v-if="!meta" class="loading-hint">正在加载靶场元数据…</div>
       <ScenarioCard
         v-for="s in meta?.scenarios || []"
-        :id="s.id"
         :key="s.id"
         :scenario="s"
         :highlighted="highlightId === s.id"

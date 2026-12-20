@@ -24,12 +24,12 @@ type Tool struct {
 }
 
 type Service struct {
-	BaseURL       string
-	MCPURL        string
-	Records       *store.RecordStore
-	Logs          *store.LogStore
-	LogCapacity   int
-	StartedAt     time.Time
+	BaseURL     string
+	MCPURL      string
+	Records     *store.RecordStore
+	Logs        *store.LogStore
+	LogCapacity int
+	StartedAt   time.Time
 }
 
 var toolNames = []string{"info", "sample", "send", "records", "record", "records_reset", "logs"}
@@ -62,9 +62,9 @@ func intProp(desc string, min, max int) map[string]any {
 func (s *Service) Definitions() []Tool {
 	strMap := map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}}
 	return []Tool{
-		{Name: "info", Description: "读取靶场服务信息、S1–S10 场景清单、公开测试密钥与限额（同 /api/lab/meta）", InputSchema: objSchema(map[string]any{"scenario": strProp("可选场景 ID 过滤，如 s1")})},
+		{Name: "info", Description: "读取靶场服务信息、S1–S14 场景清单、公开测试密钥与限额（同 /api/lab/meta）", InputSchema: objSchema(map[string]any{"scenario": strProp("可选场景 ID 过滤，如 s1")})},
 		{Name: "sample", Description: "为指定场景生成一份自洽的合法样例请求与期望断言（不发出请求）", InputSchema: objSchema(map[string]any{
-			"scenario": strProp("场景 ID（s1–s10）"), "algorithm": strProp("算法/方案变体"), "encoding": strProp("载荷编码", "base64", "hex"),
+			"scenario": strProp("场景 ID（s1–s14）"), "algorithm": strProp("算法/方案变体"), "encoding": strProp("载荷编码", "base64", "hex"),
 			"order": strProp("SM2 密文顺序", "c1c3c2", "c1c2c3"), "variant": strProp("子端点/模式变体"), "codec": strProp("S5 编解码器"), "message": strProp("自定义样例消息"),
 		}, "scenario")},
 		{Name: "send", Description: "发送一条测试请求到靶场 /api/lab/*（可经本机回环代理）并取回响应与 record_id", InputSchema: objSchema(map[string]any{
@@ -128,10 +128,10 @@ func (s *Service) toolInfo(args map[string]any) (map[string]any, *laberr.Error) 
 	}
 	return map[string]any{
 		"name": crypto.Name, "version": crypto.Version, "base_url": s.BaseURL, "mcp_url": s.MCPURL,
-		"notice": "仅限本机测试；所有测试密钥公开；禁止公网暴露",
+		"notice":         "仅限本机测试；所有测试密钥公开；禁止公网暴露",
 		"uptime_seconds": int(time.Since(s.StartedAt).Seconds()),
-		"endpoints": scenarios.AllEndpoints(),
-		"scenarios": list, "keys": crypto.PublicKeys(),
+		"endpoints":      scenarios.AllEndpoints(),
+		"scenarios":      list, "keys": crypto.PublicKeys(),
 		"limits": map[string]any{
 			"max_body_bytes": MaxBodyBytes, "record_capacity": s.Records.Capacity(), "log_capacity": s.LogCapacity,
 			"default_send_timeout_ms": 10000, "max_send_timeout_ms": 30000, "max_redirect_hops": 6, "max_wait_ms": 30000,

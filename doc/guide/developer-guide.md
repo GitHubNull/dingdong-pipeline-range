@@ -18,7 +18,7 @@ dingdong-pipeline-range/
 │   ├── backend/            # Go 源码（可导入普通包，不用 internal/）
 │   │   ├── crypto/         # 对称/非对称/国密/摘要与公开常量
 │   │   ├── codecs/         # 11 种编解码
-│   │   ├── scenarios/      # S1–S10 业务、路由、元数据与样例
+│   │   ├── scenarios/      # S1–S14 业务、路由、元数据与样例
 │   │   ├── store/          # 记录与日志内存环形缓冲 + 长轮询通知
 │   │   ├── tools/          # 7 个工具（MCP/CLI/REST 共用核心）
 │   │   ├── mcp/            # MCP Streamable HTTP 处理器
@@ -102,7 +102,7 @@ dingdong-pipeline-range/
    - `release`：汇总全部产物生成 `SHA256SUMS.txt`，按 Conventional Commits 生成中文分组 Release Notes，通过 `softprops/action-gh-release@v3` 发布（预发布 Tag 自动标记 `prerelease`）。
 3. **本地构建文档与镜像**：
    ```bash
-   (cd scripts/docs && npm ci && node build_guide.mjs --version 0.2.1 --out ../../tmp/guide)
+   (cd scripts/docs && npm ci && node build_guide.mjs --version 0.3.0 --out ../../tmp/guide)
    docker build -t dingdong-pipeline-range:local .
    ```
 4. **发版操作**：

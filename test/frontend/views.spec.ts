@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import AccessView from '../../src/frontend/src/views/AccessView.vue'
 import InspectorView from '../../src/frontend/src/views/InspectorView.vue'
+import LabView from '../../src/frontend/src/views/LabView.vue'
 import { toasts } from '../../src/frontend/src/clipboard'
 import type { LabMeta, LabRecord } from '../../src/frontend/src/types'
 
@@ -62,6 +63,46 @@ describe('views', () => {
     expect(wrapper.text()).toContain('"dingdong-pipeline-range"')
     expect(wrapper.findAll('.cli-item')).toHaveLength(7)
     expect(wrapper.findAll('.api-row').length).toBeGreaterThanOrEqual(6)
+  })
+
+  it('LabView 左侧导航点击后滚动到对应的场景卡片并高亮', async () => {
+    vi.useFakeTimers()
+    const originalScrollIntoView = HTMLElement.prototype.scrollIntoView
+    const scrolledIds: string[] = []
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      writable: true,
+      value: vi.fn(function (this: HTMLElement) {
+        scrolledIds.push(this.id)
+      }),
+    })
+    const wrapper = mount(LabView, { props: { meta }, attachTo: document.body })
+    try {
+      expect(wrapper.find('#card-s1').exists()).toBe(true)
+      expect(wrapper.find('#card-s3').exists()).toBe(true)
+      expect(wrapper.find('#s1').exists()).toBe(false)
+
+      await wrapper.findAll('.nav-item')[1].trigger('click')
+      expect(scrolledIds).toEqual(['card-s3'])
+      expect(wrapper.find('#card-s3').classes()).toContain('highlighted')
+      expect(wrapper.find('#card-s1').classes()).not.toContain('highlighted')
+
+      vi.advanceTimersByTime(1800)
+      await wrapper.vm.$nextTick()
+      expect(wrapper.find('#card-s3').classes()).not.toContain('highlighted')
+    } finally {
+      wrapper.unmount()
+      if (originalScrollIntoView) {
+        Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+          configurable: true,
+          writable: true,
+          value: originalScrollIntoView,
+        })
+      } else {
+        delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView
+      }
+      vi.useRealTimers()
+    }
   })
 
   it('InspectorView filters records by search and status, resets, and opens detail modal', async () => {

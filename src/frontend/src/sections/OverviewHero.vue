@@ -72,7 +72,7 @@ const emit = defineEmits<{ gotoInspector: []; gotoAccess: [] }>()
       </div>
       <div class="stat">
         <span class="stat-label">业务场景</span>
-        <span class="stat-value">S1 – S10 全覆盖</span>
+        <span class="stat-value">S1 – S{{ meta?.scenarios.length ?? 14 }} 全覆盖</span>
       </div>
       <div class="stat">
         <span class="stat-label">业务端点</span>

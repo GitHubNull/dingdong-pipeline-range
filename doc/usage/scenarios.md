@@ -1,4 +1,4 @@
-# 场景配置与验证配方（S1–S10）
+# 场景配置与验证配方（S1–S14）
 
 ## 1. S1 核心闭环手把手配置
 
@@ -41,14 +41,18 @@
    - 靶场检查台详情的 `validation.decrypted_text` 显示 `"amount":256`。
    - 客户端收到的响应解密后包含 `"settled_amount":256`。
 
-## 2. S2–S10 速查配方
+## 2. S2–S14 速查配方
 
 | 场景 | 叮咚配置要点 | 通过标准 |
 |---|---|---|
 | **S2 对称矩阵** | 对 7 种算法分别配置展示 `decrypt` + `preSend` `encrypt`；GCM 用 12B nonce `nonce1234567`；SM4-ECB 无需 IV | 各算法均回显修改后的 `echo`；错 IV 触发 fail-open 且线上字节不变 |
 | **S3 RSA / SM2** | 用 `/api/lab/meta` 中 RSA 公钥加密请求、私钥解响应；SM2 分别测 `c1c3c2` / `c1c2c3` 与 hex / base64 密钥 | 各变体 200；超长明文 400 `plaintext_too_long`；空明文整图 fail-open |
 | **S4 摘要与派生** | `digest/display` 用 `hash`（不填 `saveAs`）自哈希；`derived` 用 `hash(header X-Key-Seed, sha256, hex, saveAs=k)` → `decrypt(aes-256-cbc, key={{k}})` | 展示体变为摘要或派生明文，线上响应字节保持原文 |
-| **S5 编解码与顺序** | `/codec/{codec}` 配 `decode`/`encode`；`/layered` 配 `postReceive(decode base64url) → preDisplay(decrypt) → decode(base64)` | 11 种 codec 全通过；三层封装仅在正确钩子与拓扑顺序下解开 |
+| **S5 编解码与顺序** | `/codec/{codec}` 配 `decode`/`encode`；`/layered` 配 `postReceive(decode base64url) → preDisplay(decrypt) → decode(base64)`（同一钩子全局只能启用一张图，多层封装放进一张启用图的节点拓扑） | 11 种 codec 全通过；三层封装仅在正确钩子与拓扑顺序下解开 |
+| **S11 分支与改写** | `flow/route` 配 switch 分支 + change 改写 `body.kind`；`flow/template` 配 textTemplate 落正文 `dd-template:{{var}}`；`flow/range` 配 range 0..10→0..100；`flow/response` 配 httpResponse 改写状态/头/正文 | 命中分支 port 与改写内容经服务端回显一致；未渲染/未映射返回 400 标记错误 |
+| **S12 序列与解析** | 卡片变体按钮覆盖 6 个端点：数组往返（`seq/split-join` 配 split(array) → join(array)）、JSON、XML、YAML、CSV（`parse/{json,xml,yaml,csv}` 按各格式节点校验）、HTML 提取（`parse/html` 用 html 节点提取 `li.item` / `a#link`） | count/items_sha256 与加工一致；各解析产物 200；格式错误 400 |
+| **S13 函数与 IO** | `fn/echo` 用 function 包 `dd-fn:` 前缀；`net/callback?code=201/404` 用 httpRequest 验证 2xx/非 2xx 端口与 saveAs/extractPointer；`exec/echo` 用 exec + change 标记头；`file/roundtrip` 用 fileRead 读固定临时文件素材 | 四端点 200；未启用节点时 400 标记错误；副作用行为与本机证据一致 |
+| **S14 混合信封与异构双向** | **混合信封**（默认变体）：请求头 `X-Wrapped-Key` 持有 RSA-OAEP-SHA256 包裹的 16B AES 密钥、正文 AES-128-CBC；展示解密可复刻示例 9B —— 对 `headers.x-wrapped-key` 用 RSA-OAEP-SHA256 私钥解出 `k`，再用 AES-128-CBC（key `{{k}}`、iv `1234567890abcdef`、输入 base64）解 `body_text`。**同端点对称→非对称**（`mixed` 变体）：请求 AES-128-CBC 固定密钥密文，响应按 `scheme`（默认 `rsa-pkcs1`，可选 RSA-OAEP / SM2）与 `enc`（base64/hex）加密；用示例 5 的请求 AES 解密 + 响应 RSA/SM2 解密节点即可 | 混合信封外层 `format=hybrid-envelope-v1`，解出响应明文含 `echo` 回显请求；mixed 响应头 `X-Lab-Request-Algorithm=aes-128-cbc` 且 `X-Lab-Response-Scheme` 与所选方案一致；检查台 `validation.ok=true` 且记录请求明文；非法密文/缺头/超长均结构化 4xx |
 | **S6 字段定位** | 分别用 `jsonPointer`(`auth.grant`)、`formField`(`grant`)、`header`(`X-Grant`)、`urlQuery`(`token`) 定位；另建图尝试写 `Host` | 四类载体解出 `grant-ok-2026`；写 `Host` 被拒且整图原样放行 |
 | **S7 变量与模板** | 五端点分别用 `extract` 的 json/form/query/body/header 来源；`fragmented` 用 `extract`×2 + `template({{p1}}{{p2}})` | 解出 `*-source-ok` 与 `fragmented-key-ok`；未定义变量 fail-open |
 | **S8 Go 脚本** | `sign` 用 `goScript` 计算反转 SHA-256 写 `X-Custom-Sign`；`obfuscate` 做 XOR+hex；`setvar` 解析 token 并 `setVars` | 三端点通过；脚本报错/超时 fail-open，服务端字节未被半改 |
