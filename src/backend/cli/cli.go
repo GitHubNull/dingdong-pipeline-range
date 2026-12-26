@@ -102,6 +102,7 @@ func (g *globalFlags) finish() (Options, *cliError) {
 }
 
 func Run(args []string, stdout, stderr io.Writer) int {
+	args = NormalizeArgs(args)
 	if len(args) == 0 {
 		printUsage(stderr)
 		return 2

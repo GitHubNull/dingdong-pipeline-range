@@ -13,7 +13,7 @@ import (
 
 func main() {
 	args := os.Args[1:]
-	if len(args) == 0 || args[0] == "serve" || (len(args) > 0 && args[0] != "" && args[0][0] == '-') {
+	if isServeInvocation(args) {
 		if len(args) > 0 && args[0] == "serve" {
 			args = args[1:]
 		}
@@ -54,6 +54,16 @@ func main() {
 		return
 	}
 	os.Exit(cli.Run(args, os.Stdout, os.Stderr))
+}
+
+func isServeInvocation(args []string) bool {
+	if len(args) == 0 || args[0] == "serve" {
+		return true
+	}
+	if strings.HasPrefix(args[0], "-") {
+		return !cli.IsCLIInvocation(args)
+	}
+	return false
 }
 
 func normalizeBoolFlagArgs(args []string, name string) []string {
