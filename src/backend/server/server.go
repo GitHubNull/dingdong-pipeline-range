@@ -14,7 +14,10 @@ import (
 	"strings"
 	"time"
 
+	"dingdong-pipeline-range/backend/cliconfig"
+	"dingdong-pipeline-range/backend/control"
 	"dingdong-pipeline-range/backend/crypto"
+	"dingdong-pipeline-range/backend/internal/buildinfo"
 	"dingdong-pipeline-range/backend/laberr"
 	"dingdong-pipeline-range/backend/mcp"
 	"dingdong-pipeline-range/backend/scenarios"
@@ -24,19 +27,21 @@ import (
 )
 
 type Config struct {
-	Host          string
-	Port          int
+	Host           string
+	Port           int
 	RecordCapacity int
-	LogCapacity   int
+	LogCapacity    int
+	CLI            cliconfig.Config
 }
 
 type Server struct {
-	Cfg      Config
-	Records  *store.RecordStore
-	Logs     *store.LogStore
-	Tools    *tools.Service
-	MCP      *mcp.Handler
-	BaseURL  string
+	Cfg     Config
+	Records *store.RecordStore
+	Logs    *store.LogStore
+	Tools   *tools.Service
+	MCP     *mcp.Handler
+	Control *control.Service
+	BaseURL string
 }
 
 func New(cfg Config) *Server {
@@ -55,12 +60,16 @@ func New(cfg Config) *Server {
 		Records: s.Records, Logs: s.Logs, LogCapacity: cfg.LogCapacity, StartedAt: time.Now(),
 	}
 	s.MCP = mcp.New(s.Tools)
+	s.Control = control.New(control.Config{CLI: cfg.CLI, Tools: s.Tools, Profile: buildinfo.Profile()})
 	return s
 }
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.Handle("/mcp", s.MCP)
+	mux.Handle("/mcp", s.Control.Protect(s.MCP))
+	cliHandler := s.Control.Handler()
+	mux.Handle("/cli/v1/", cliHandler)
+	mux.Handle("/cli/v1", cliHandler)
 	mux.HandleFunc("/api/lab/", s.handleAPI)
 	mux.Handle("/", web.Handler())
 	return s.recoverMiddleware(mux)
@@ -71,13 +80,15 @@ func (s *Server) ListenAndServe() error {
 	isLoopback := s.Cfg.Host == "127.0.0.1" || s.Cfg.Host == "localhost" || s.Cfg.Host == "::1"
 	s.Logs.Add("info", "startup", "", "", fmt.Sprintf("靶场启动于 %s", s.BaseURL), map[string]any{
 		"version": crypto.Version, "loopback_only": isLoopback, "record_capacity": s.Cfg.RecordCapacity, "log_capacity": s.Cfg.LogCapacity,
+		"cli_enabled": s.Cfg.CLI.IsEnabled(), "cli_remote_enabled": s.Cfg.CLI.RemoteEnabled,
 	})
 	if !isLoopback {
 		log.Printf("[安全警告] 当前监听地址 %s 非本机回环！所有测试密钥公开，禁止公网暴露！", addr)
 		s.Logs.Add("warn", "security_warning", "", "", "监听地址非回环，存在公网暴露风险", map[string]any{"addr": addr})
 	}
 	log.Printf("叮咚流水线靶场 %s 已启动: %s （仅限本机测试；所有测试密钥公开；禁止公网暴露）", crypto.Version, s.BaseURL)
-	log.Printf("Web 实验台: %s/  |  MCP: %s/mcp", s.BaseURL, s.BaseURL)
+	log.Printf("Web 实验台: %s/  |  MCP: %s/mcp  |  CLI 控制面: %s/cli/v1/status (enabled=%t remote=%t)",
+		s.BaseURL, s.BaseURL, s.BaseURL, s.Cfg.CLI.IsEnabled(), s.Cfg.CLI.RemoteEnabled)
 	return http.ListenAndServe(addr, s.Handler())
 }
 
@@ -112,6 +123,8 @@ func (s *Server) handleManagement(w http.ResponseWriter, r *http.Request) {
 		out, lerr = s.Tools.Call(r.Context(), "info", queryArgs(r))
 	case p == "/api/lab/tools" && r.Method == http.MethodGet:
 		out = map[string]any{"tools": s.Tools.Definitions()}
+	case p == "/api/lab/sample" && r.Method == http.MethodGet:
+		out, lerr = s.Tools.Call(r.Context(), "sample", queryArgs(r))
 	case p == "/api/lab/records" && r.Method == http.MethodGet:
 		out, lerr = s.Tools.Call(r.Context(), "records", queryArgs(r))
 	case p == "/api/lab/records/reset" && r.Method == http.MethodPost:

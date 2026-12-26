@@ -12,3 +12,8 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+    # Release 镜像以 prod profile 构建，/mcp 与 /cli/v1/* 默认关闭。
+    # 如需从宿主机 CLI 或远程 MCP 访问，取消注释并提供 ≥16 位随机 token：
+    # command: ["serve", "--host", "0.0.0.0", "--port", "18090", "--cli", "on", "--cli-remote"]
+    # environment:
+    #   DINGDONG_CLI_TOKEN: "<长度≥16的随机 token>"

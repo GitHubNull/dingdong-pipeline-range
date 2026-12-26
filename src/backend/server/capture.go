@@ -114,7 +114,7 @@ func setDiagnosticHeaders(h http.Header, rec store.Record) {
 }
 
 func isManagementPath(p string) bool {
-	if p == "/api/lab/health" || p == "/api/lab/meta" || p == "/api/lab/tools" || p == "/api/lab/records" || p == "/api/lab/records/reset" {
+	if p == "/api/lab/health" || p == "/api/lab/meta" || p == "/api/lab/tools" || p == "/api/lab/sample" || p == "/api/lab/records" || p == "/api/lab/records/reset" {
 		return true
 	}
 	return strings.HasPrefix(p, "/api/lab/records/")

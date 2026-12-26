@@ -7,6 +7,8 @@
 
 - **定位**：叮咚（Dingdong）HTTP 代理「流水线」功能的配套确定性测试靶场（S1–S14）。
 - **仅本机使用**：默认监听 `127.0.0.1:18090`，所有密钥均为公开测试常量，禁止引入任何真实凭据。
+- **控制面安全**：`/cli/v1/*` 与 `/mcp` 受 CLI 开关与鉴权策略保护（dev 默认开启、prod 默认关闭；`--cli on` 或 `DINGDONG_CLI=1` 开启；回环免 token；非回环须 `--cli-remote` + 去空白后长度 ≥16 的 token（`--cli-token`/`--cli-token-file`/`DINGDONG_CLI_TOKEN`/配置 `remoteToken`）；任何带 `Origin` 请求 403；审计日志不得记录 args/body/token）。业务端点与 `/api/lab/*` 既有管理 REST 不受开关影响。
+- **CLI 控制面**：配置优先级 启动参数 > 环境变量 > 配置文件（`--cli-config`/`DINGDONG_CLI_CONFIG`/默认 `<UserConfigDir>/dingdong/pipeline-range/cli.yaml`）> 构建默认；CLI 子命令 `status`/`doctor`/`invoke`/`token`，7 工具经 `/cli/v1/invoke`；Docker/生产 `0.0.0.0` 需显式开启+token（行为变更，见 `doc/usage/automation.md`）。
 - **离线自包含**：禁止引入外部 CDN、在线字体、遥测上报或运行时外网请求。
 - **单二进制分发**：前端构建产物经 `go:embed` 内嵌进 Go 二进制，用户零依赖裸跑。
 
@@ -14,7 +16,7 @@
 
 | 目录 | 用途 | 约束 |
 |---|---|---|
-| `src/backend/` | Go 后端（`dingdong-pipeline-range/backend`） | 可导入普通包，**不使用 `internal/`**（测试在模块外） |
+| `src/backend/` | Go 后端（`dingdong-pipeline-range/backend`） | 可导入普通包，**不使用 `internal/`**（唯一例外：`internal/buildinfo` 供发布构建注入 `Mode=prod`，外部测试不导入） |
 | `src/frontend/` | Vue 3 + Vite 6 + TypeScript 前端 | 源码在 `src/frontend/src/` |
 | `test/` | 全部测试代码 | Go 测试在 `test/*.go`（独立 module + `replace`）；前端测试在 `test/frontend/*.spec.ts` |
 | `scripts/` | 辅助脚本 | `build.sh` / `build.ps1` / `dev.sh` / `test.sh`；`scripts/docs/`（单源教程生成器） |
@@ -27,7 +29,8 @@
 1. **单文件 ≤ 500 行**（含 `.go` / `.ts` / `.vue` / `.css` / `.sh`），超限必须拆分，不豁免。
 2. **契约一致性（最高优先级）**：`info`、`sample`、`send`、`records`、`record`、`records_reset`、`logs`
    共 7 个工具在 **MCP、CLI、REST `/api/lab/*`、Web UI** 四处必须共用 `tools.Service.Call` 与同一存储，
-   字段统一 `snake_case`。修改任一端契约时，必须同步其余三端及测试。
+   字段统一 `snake_case`。CLI 7 个工具子命令经 `POST /cli/v1/invoke`（命令名同工具名）调用，Web UI 的样例
+   经 `GET /api/lab/sample` 调用（不得从浏览器带 `Origin` 调 `/mcp`）。修改任一端契约时，必须同步其余三端及测试。
 3. **健壮性**：非法密文、空明文、超长载荷、错误密钥/IV/nonce 必须返回结构化 4xx JSON
    （`{"ok":false,"error":{"code","message",...}}`），**严禁 panic 或 5xx**；第三方 SM2 调用必须经过长度/前缀校验与 `recover` 防护。
 4. **双轨语义**：检查台记录的是**线上真实密文字节**（未改包时与客户端发出字节 SHA-256 一致），
@@ -48,7 +51,8 @@
 ./scripts/build.sh   # 同步 dist 到 src/backend/web/dist 并产出 Linux/Windows 单二进制到 tmp/build/
 ```
 
-- 修改后端逻辑：必须在 `test/` 补充或更新 Go 测试（含 REST 查询字符串与 MCP JSON 两条入口）。
+- 修改后端逻辑：必须在 `test/` 补充或更新 Go 测试（含 REST 查询字符串与 MCP JSON 两条入口）；控制面变更须覆盖
+  `test/cli_control_test.go` / `test/cli_client_test.go`（配置优先级、开关/Origin/回环/401/403/200、CLI 退出码）。
 - 修改前端交互：必须在 `test/frontend/` 补充 Vitest 用例，并在**隔离浏览器上下文**（不占用用户个人浏览器标签）
   中对 `http://127.0.0.1:18090/` 做真实点击、截图与控制台零报错验收。
 - 后台启动验证服务时：用 `nohup <abs-binary> > <abs-log> 2>&1 </dev/null &` 记录真实 PID，

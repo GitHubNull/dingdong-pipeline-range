@@ -34,13 +34,24 @@ const cliCommands = computed(() => [
   { name: 'records_reset', desc: '测试前清空检查台记录', cmd: `records_reset` },
 ])
 
+const controlCommands = computed(() => [
+  { name: 'status', desc: '读取控制面版本、profile 与可用命令', cmd: `status` },
+  { name: 'doctor', desc: '自检端点/token 来源、连通性与鉴权', cmd: `doctor` },
+  { name: 'invoke', desc: '通用调用入口（--args JSON / @file / -）', cmd: `invoke sample --args '{"scenario":"s1"}'` },
+  { name: 'token', desc: '离线生成 32 字节随机远程 token', cmd: `token` },
+])
+
 const restApis = [
   { method: 'GET', path: '/api/lab/health', desc: '存活探针与版本' },
   { method: 'GET', path: '/api/lab/meta', desc: '场景、密钥与限额元数据（同 info）' },
+  { method: 'GET', path: '/api/lab/tools', desc: '7 个工具的 JSON Schema 列表' },
+  { method: 'GET', path: '/api/lab/sample', desc: '生成样例（同 sample，供 Web 控制台使用）' },
   { method: 'GET', path: '/api/lab/records', desc: '记录列表（scenario / limit / since_id / wait_ms）' },
   { method: 'GET', path: '/api/lab/records/{id}', desc: '单条记录详情（同 record）' },
   { method: 'POST', path: '/api/lab/records/reset', desc: '清空记录（同 records_reset）' },
-  { method: 'POST', path: '/mcp', desc: 'MCP Streamable HTTP（JSON-RPC 2.0）' },
+  { method: 'GET', path: '/cli/v1/status', desc: '控制面状态（受 --cli 开关与鉴权保护）' },
+  { method: 'POST', path: '/cli/v1/invoke', desc: '控制面通用工具调用（受 --cli 开关与鉴权保护）' },
+  { method: 'POST', path: '/mcp', desc: 'MCP Streamable HTTP（JSON-RPC 2.0，受控制面开关与鉴权保护）' },
 ]
 </script>
 
@@ -51,7 +62,7 @@ const restApis = [
         <AppIcon name="terminal" :size="18" />
         <div>
           <h2 class="panel-title">MCP 本机 HTTP 接入</h2>
-          <p class="panel-sub">协议版本 2025-06-18 · JSON-RPC 2.0 over HTTP · 仅回环监听，无账号令牌</p>
+          <p class="panel-sub">协议版本 2025-06-18 · JSON-RPC 2.0 over HTTP · dev 默认开启 / prod 默认关闭 · 回环免 token</p>
         </div>
       </div>
       <div class="field-row">
@@ -67,7 +78,18 @@ const restApis = [
       <div class="notice-box">
         <AppIcon name="shield" :size="15" />
         <div>
-          <strong>安全边界：</strong>不提供 stdio / 远程 MCP；<code>send</code> 仅允许靶场 <code>/api/lab/*</code> 路径，
+          <strong>控制面开关与鉴权：</strong>开发构建（<code>go run</code> / <code>--cli auto</code>）默认开启；
+          生产构建（Release / Docker）默认关闭，需显式加 <code>--cli on</code> 或 <code>DINGDONG_CLI=1</code>。
+          非回环访问必须同时开启 <code>--cli-remote</code> 并配置去空白后长度 ≥16 的 token
+          （<code>--cli-token</code> / <code>--cli-token-file</code> / <code>DINGDONG_CLI_TOKEN</code> / 配置文件
+          <code>remoteToken</code>），请求头带 <code>Authorization: Bearer &lt;token&gt;</code>；
+          任何携带 <code>Origin</code> 的浏览器请求一律返回 403。业务与 <code>/api/lab/*</code> 管理 REST 不受开关影响。
+        </div>
+      </div>
+      <div class="notice-box">
+        <AppIcon name="shield" :size="15" />
+        <div>
+          <strong>安全边界：</strong>不提供 stdio；<code>send</code> 仅允许靶场 <code>/api/lab/*</code> 路径，
           <code>proxy_url</code> 仅允许 <code>127.0.0.1</code> / <code>localhost</code> / <code>::1</code>；
           重定向最多 6 跳且每跳须落在靶场内；请求体 ≤ 1 MiB，超时 ≤ 30s；不提供文件读写或命令执行。
         </div>
@@ -78,17 +100,37 @@ const restApis = [
       <div class="panel-head">
         <AppIcon name="code" :size="18" />
         <div>
-          <h2 class="panel-title">CLI 调试工具（7 子命令 1:1 对应 MCP）</h2>
-          <p class="panel-sub">默认输出机器可读 JSON · 加 <code>--pretty</code> 输出人类摘要 · 失败非零退出码</p>
+          <h2 class="panel-title">CLI 调试工具（7 工具 + 控制面辅助子命令）</h2>
+          <p class="panel-sub">默认输出机器可读 JSON · <code>--pretty</code> 摘要/缩进 · 失败 stderr 结构化错误 · 退出码 0/1/2/3/4</p>
         </div>
       </div>
       <div class="field-row">
         <span class="field-label">服务地址</span>
-        <code class="field-val mono break-all">{{ baseUrl }}（--endpoint 或 DINGDONG_LAB_ENDPOINT）</code>
+        <code class="field-val mono break-all">{{ baseUrl }}（--endpoint / DINGDONG_CLI_ENDPOINT，兼容 DINGDONG_LAB_ENDPOINT）</code>
         <CopyButton :text="baseUrl" compact />
+      </div>
+      <div class="notice-box">
+        <AppIcon name="shield" :size="15" />
+        <div>
+          <strong>远程访问示例：</strong><code>dingdong-pipeline-range token</code> 生成 token →
+          服务端 <code>serve --cli on --cli-remote --cli-token &lt;token&gt;</code>（或 <code>DINGDONG_CLI_TOKEN</code>）→
+          客户端 <code>--token &lt;token&gt;</code> 或 <code>DINGDONG_CLI_TOKEN</code>。
+          <strong>注意：</strong>Docker/生产构建默认关闭控制面，<code>0.0.0.0</code> 下需显式开启远程与 token；
+          回环客户端自动免 token。
+        </div>
       </div>
       <div class="cli-list">
         <div v-for="c in cliCommands" :key="c.name" class="cli-item">
+          <div class="cli-meta">
+            <span class="mono cli-name">{{ c.name }}</span>
+            <span class="cli-desc">{{ c.desc }}</span>
+          </div>
+          <div class="cli-cmd-row">
+            <code class="cli-cmd break-all">dingdong-pipeline-range {{ c.cmd }}</code>
+            <CopyButton :text="`./dingdong-pipeline-range ${c.cmd}`" compact />
+          </div>
+        </div>
+        <div v-for="c in controlCommands" :key="c.name" class="cli-extra-item">
           <div class="cli-meta">
             <span class="mono cli-name">{{ c.name }}</span>
             <span class="cli-desc">{{ c.desc }}</span>
@@ -211,7 +253,8 @@ const restApis = [
   flex-direction: column;
   gap: 8px;
 }
-.cli-item {
+.cli-item,
+.cli-extra-item {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   padding: 8px 10px;

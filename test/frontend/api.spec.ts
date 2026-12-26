@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { api, ApiError } from '../../src/frontend/src/api'
+import { api } from '../../src/frontend/src/api'
 
 function jsonResponse(data: unknown, status = 200, headers: Record<string, string> = {}) {
   return new Response(JSON.stringify(data), {
@@ -41,29 +41,19 @@ describe('api client', () => {
     await expect(api.record('rec-999999')).rejects.toMatchObject({ code: 'not_found', status: 404, message: '记录不存在' })
   })
 
-  it('calls MCP sample tool and unwraps structuredContent', async () => {
-    const sample = { scenario: 's1', request: { method: 'POST', path: '/api/lab/secret/settlement' } }
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ jsonrpc: '2.0', id: 1, result: { isError: false, structuredContent: sample } }))
+  it('calls sample management REST endpoint with query params', async () => {
+    const sampleResp = { scenario: 's1', request: { method: 'POST', path: '/api/lab/secret/settlement' } }
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(sampleResp))
     vi.stubGlobal('fetch', fetchMock)
 
     const res = await api.sample('s1', { algorithm: 'AES-128-CBC' })
-    const body = JSON.parse(fetchMock.mock.calls[0][1].body)
-    expect(body.method).toBe('tools/call')
-    expect(body.params).toEqual({ name: 'sample', arguments: { scenario: 's1', algorithm: 'AES-128-CBC' } })
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/lab/sample?scenario=s1&algorithm=AES-128-CBC')
     expect(res.scenario).toBe('s1')
   })
 
-  it('surfaces MCP isError and JSON-RPC errors as ApiError', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValueOnce(
-        jsonResponse({ jsonrpc: '2.0', id: 1, result: { isError: true, structuredContent: { error: { code: 'invalid_params', message: 'bad scenario' } } } }),
-      ),
-    )
-    await expect(api.sample('nope')).rejects.toBeInstanceOf(ApiError)
-
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(jsonResponse({ jsonrpc: '2.0', id: 1, error: { code: -32601, message: 'method not found' } })))
-    await expect(api.sample('s1')).rejects.toMatchObject({ code: 'rpc_-32601' })
+  it('surfaces sample REST errors as structured ApiError', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ ok: false, error: { code: 'invalid_params', message: 'bad scenario' } }, 400)))
+    await expect(api.sample('nope')).rejects.toMatchObject({ code: 'invalid_params', status: 400, message: 'bad scenario' })
   })
 
   it('decodes binary responses to base64 and reads diagnostic headers', async () => {

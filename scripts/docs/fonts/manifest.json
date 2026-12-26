@@ -3,13 +3,13 @@
   "upstream": "https://github.com/notofonts/noto-cjk",
   "commit": "f8d157532fbfaeda587e826d4cd5b21a49186f7c",
   "license": "SIL OFL 1.1（见 OFL.txt）",
-  "glyphCount": 722,
+  "glyphCount": 750,
   "files": {
     "NotoSansSC-Regular.woff2": {
-      "bytes": 223164
+      "bytes": 230084
     },
     "NotoSansSC-Bold.woff2": {
-      "bytes": 226208
+      "bytes": 234236
     }
   }
 }

@@ -45,6 +45,10 @@ docker run -d --name dingdong-pipeline-range \
   ghcr.io/githubnull/dingdong-pipeline-range:latest
 ```
 
+> **行为变更**：Docker/Release 构建为 `prod` profile，`/mcp` 与 CLI 控制面 `/cli/v1/*` 默认关闭；如需在本机/远程使用 CLI 或 MCP，
+> 需显式加 `--cli on --cli-remote` 并配置长度 ≥16 的 `DINGDONG_CLI_TOKEN`（详见 [自动化接入与 Docker 部署](automation.md)）。
+> Web 控制台、REST `/api/lab/*` 与业务端点不受影响。
+
 ### 2.3 从源码构建
 
 依赖：Go `1.26+`、Node.js `24+`、pnpm `10+`。
@@ -73,13 +77,17 @@ docker run -d --name dingdong-pipeline-range \
    - 表格同时展示请求体与响应体的 **SHA-256 摘要、字节数、校验结论与解出明文摘要**。
    - 点击任意一行打开 **960px 双栏详情弹窗**：查看全量请求头/响应头、UTF-8 与 HEX 报文预览、复制明文/摘要、导出完整 JSON。
 3. **MCP / CLI 接入（Access）**
-   - 提供 MCP 端点地址与 `mcp.json` 一键复制、7 个 CLI 子命令速查、REST 路由表与运行时 `/api/lab/meta` 原始 JSON 下载。
+   - 提供 MCP 端点地址与 `mcp.json` 一键复制、控制面开关/远程 token 要求说明、7 工具与 `status`/`doctor`/`invoke`/`token`
+     CLI 速查、REST 路由表与运行时 `/api/lab/meta` 原始 JSON 下载。
 
 顶栏右侧的 **中 / EN** 可随时切换界面语言。
 
 ## 4. 安全边界
 
 - **监听地址**：二进制默认 `127.0.0.1:18090`；Docker 容器内监听 `0.0.0.0:18090` 以支持端口映射，宿主机侧必须发布为 `127.0.0.1:18090:18090`。
+- **控制面开关与鉴权**：`/mcp` 与 `/cli/v1/*` 在 dev 构建默认开启、prod 构建默认关闭；可用 `--cli on` 或 `DINGDONG_CLI=1`
+  开启；回环免 token，非回环必须 `--cli-remote` 且 token 去空白后长度 ≥16（`--cli-token` / `DINGDONG_CLI_TOKEN` /
+  配置文件 `remoteToken`）；任何带 `Origin` 头的控制面请求返回 403。`/api/lab/*` 与 S1–S14 业务端点不受影响。
 - **请求与目标限制**：业务请求体上限 1 MiB；`send` 工具仅允许 `/api/lab/*` 相对路径与回环代理，重定向 ≤6 跳且逐跳校验。
 - **内存存储**：默认保留最近 200 条检查台记录与 2000 条运行日志，进程退出即清空，不写数据库、不上报遥测。
 - **公开密钥**：所有 AES/SM4/RSA/SM2 密钥与签名盐均为公开测试常量，严禁用于真实生产数据。
