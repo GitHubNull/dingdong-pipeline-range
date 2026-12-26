@@ -177,6 +177,29 @@ jobs:
             unzip -tq "dist/${PKG}.zip" > /dev/null
           fi
           ls -lh dist/
+      - name: 生产包 CLI 默认关闭冒烟（Linux）
+        if: matrix.goos == 'linux'
+        env:
+          TAG: ${{ needs.validate.outputs.tag }}
+        run: |
+          set -euo pipefail
+          PKG="dingdong-pipeline-range-${TAG}-linux-amd64"
+          rm -rf tmp/cli-off && mkdir -p tmp/cli-off
+          tar -xzf "dist/${PKG}.tar.gz" -C tmp/cli-off
+          BIN="$PWD/tmp/cli-off/${PKG}/dingdong-pipeline-range"
+          "$BIN" serve --host 127.0.0.1 --port 18098 > tmp/cli-off/off.log 2>&1 &
+          PID=$!
+          trap 'kill "$PID" 2>/dev/null || true; wait "$PID" 2>/dev/null || true' EXIT
+          READY=false
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18098/ -o /dev/null; then READY=true; break; fi
+            sleep 1
+          done
+          if [[ "$READY" != "true" ]]; then cat tmp/cli-off/off.log; exit 1; fi
+          CODE=$(curl -s -o tmp/cli-off/off.json -w '%{http_code}' http://127.0.0.1:18098/cli/v1/status)
+          test "$CODE" = "403"
+          grep -q 'cli_disabled' tmp/cli-off/off.json
+          echo "PIPELINE_CLI_PROD_OFF_OK"
       - name: 解包零配置裸跑冒烟（Linux）
         if: matrix.goos == 'linux'
         env:
@@ -437,6 +460,13 @@ jobs:
         run: |
           set -euo pipefail
           bash .github/scripts/gen-release-notes.sh "$TAG" > release_notes.md
+          cat >> release_notes.md <<'EOF'
+
+          ### 📦 CLI 控制面与客户端
+          - Release 压缩包内的 `dingdong-pipeline-range` 单二进制同时是服务端与 CLI 客户端（首个参数为 `doctor` / `status` / `invoke` / `record` / `records` 等子命令时进入客户端模式）。
+          - Release 为 `prod` 构建，`/mcp` 与 `/cli/v1/*` 默认关闭（返回 `403 cli_disabled`）；需 `--cli on` 或 `DINGDONG_CLI=1` 显式开启，远程调用须同时 `--cli-remote` 并配置 ≥16 字符 token（`--cli-token` / `--cli-token-file` / `DINGDONG_CLI_TOKEN`）。
+          - 发布流水线已包含生产包 CLI 默认关闭冒烟与 `--cli on` 端到端 CLI 冒烟；完整用法见随包教程与仓库 README「MCP 与 CLI 接入」。
+          EOF
           cat release_notes.md
       - name: 发布 GitHub Release
         uses: softprops/action-gh-release@v3

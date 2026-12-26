@@ -244,7 +244,7 @@ git tag -a v0.4.0 -m "v0.4.0"
 git push origin v0.4.0
 ```
 
-也可在 GitHub Actions 页面手动运行 **Release** 工作流，输入已有 Tag 并勾选 `dry_run` 仅验证构建与冒烟、不创建 Release。Release 资产包含 Linux/Windows 压缩包、Markdown/HTML/PDF 三格式使用教程、`docker-compose.yml`、镜像 digest 与 `SHA256SUMS.txt`。
+也可在 GitHub Actions 页面手动运行 **Release** 工作流，输入已有 Tag 并勾选 `dry_run` 仅验证构建与冒烟、不创建 Release。Release 资产包含 Linux/Windows 压缩包、Markdown/HTML/PDF 三格式使用教程、`docker-compose.yml`、镜像 digest 与 `SHA256SUMS.txt`；压缩包内单二进制同时提供 CLI 客户端与 `/cli/v1` 控制面（Release 为 `prod` 构建，控制面默认关闭，需 `--cli on` 或 `DINGDONG_CLI=1` 开启；发布流水线含生产包默认关闭与 CLI 端到端冒烟）。
 
 ## 📚 文档导航
 

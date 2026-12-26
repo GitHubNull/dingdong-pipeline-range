@@ -2,6 +2,12 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/) 与 [Conventional Commits](https://www.conventionalcommits.org/zh-hans/)。
 
+## [0.4.0-beta.2] - 2026-12-26
+
+### 🔧 构建与发布
+
+- **发布流程补齐 CLI**：Release 工作流新增生产包控制面默认关闭冒烟（无 `--cli on` 时 `/cli/v1/status` 返回 `403 cli_disabled`），保留并明确 `--cli on` 下的端到端 CLI 冒烟；Release Notes 追加 CLI 控制面与客户端用法说明（单二进制即 CLI、prod 默认关闭、远程 token 要求），README 发版章节同步说明。
+
 ## [0.4.0-beta.1] - 2026-12-26
 
 ### ✨ 新功能
