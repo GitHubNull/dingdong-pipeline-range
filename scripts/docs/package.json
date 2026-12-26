@@ -1,6 +1,6 @@
 {
   "name": "dingdong-pipeline-range-docs",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "Build combined usage guide (Markdown + standalone HTML + A4 PDF)",

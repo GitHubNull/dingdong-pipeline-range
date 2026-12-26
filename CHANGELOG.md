@@ -2,7 +2,7 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/) 与 [Conventional Commits](https://www.conventionalcommits.org/zh-hans/)。
 
-## [Unreleased]
+## [0.4.0-beta.1] - 2026-12-26
 
 ### ✨ 新功能
 

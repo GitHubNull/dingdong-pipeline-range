@@ -41,14 +41,14 @@
 
 ```bash
 # Linux
-tar -xzf dingdong-pipeline-range-v0.3.0-linux-amd64.tar.gz
-cd dingdong-pipeline-range-v0.3.0-linux-amd64
+tar -xzf dingdong-pipeline-range-v0.4.0-linux-amd64.tar.gz
+cd dingdong-pipeline-range-v0.4.0-linux-amd64
 sha256sum -c ../SHA256SUMS.txt  # 可选：在下载目录校验完整性
 ./dingdong-pipeline-range
 
 # Windows PowerShell
-Expand-Archive dingdong-pipeline-range-v0.3.0-windows-amd64.zip -DestinationPath .
-cd dingdong-pipeline-range-v0.3.0-windows-amd64
+Expand-Archive dingdong-pipeline-range-v0.4.0-windows-amd64.zip -DestinationPath .
+cd dingdong-pipeline-range-v0.4.0-windows-amd64
 .\dingdong-pipeline-range.exe
 ```
 
@@ -240,8 +240,8 @@ Windows 本机打包可执行 `.\scripts\build.ps1`。详细开发约定见 [开
 推送符合语义化版本的 Tag（须与 `src/backend/crypto/keys.go` 的 `Version` 及 `src/frontend/package.json` 的 `version` 基础版本一致）即可自动执行测试门禁、交叉编译、解包冒烟并发布 Release：
 
 ```bash
-git tag -a v0.3.0 -m "v0.3.0"
-git push origin v0.3.0
+git tag -a v0.4.0 -m "v0.4.0"
+git push origin v0.4.0
 ```
 
 也可在 GitHub Actions 页面手动运行 **Release** 工作流，输入已有 Tag 并勾选 `dry_run` 仅验证构建与冒烟、不创建 Release。Release 资产包含 Linux/Windows 压缩包、Markdown/HTML/PDF 三格式使用教程、`docker-compose.yml`、镜像 digest 与 `SHA256SUMS.txt`。
