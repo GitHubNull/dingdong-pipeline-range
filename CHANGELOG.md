@@ -2,6 +2,21 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/) 与 [Conventional Commits](https://www.conventionalcommits.org/zh-hans/)。
 
+## [0.4.0-beta.1] - 2026-12-26
+
+### ✨ 新功能
+
+- **AI 控制面与 CLI 扩展**：新增受控端点 `GET /cli/v1/status`、`POST /cli/v1/invoke`（复用 7 个工具，语义与 `/mcp` `tools/call` 一致）；CLI 新增 `doctor`、`status`、`invoke <command> [--args '<json>'|@file|-]`、`token` 子命令与全局参数 `--token`、`--token-file`、`--timeout-ms`，7 个工具子命令改为经 `/cli/v1/invoke` 调用，失败统一输出 stderr 结构化 JSON，退出码细分为 0/1/2/3/4。
+- **CLI 控制面开关与配置**：新增 YAML 配置（camelCase：`version`/`enabled`/`remoteEnabled`/`remoteToken`，路径 `--cli-config` / `DINGDONG_CLI_CONFIG` / 默认 `<UserConfigDir>/dingdong/pipeline-range/cli.yaml`）与优先级合并（启动参数 > 环境变量 > 配置文件 > 构建默认）；新增 `internal/buildinfo`，dev 构建默认开启、prod 构建默认关闭，发布脚本/Dockerfile/Release 工作流注入 `Mode=prod`。
+- **控制面访问策略与审计**：`/cli/v1/*` 与 `/mcp` 统一受控：关闭返回 403 `cli_disabled`；任何带非空 `Origin` 头返回 403 `origin_forbidden`（不下发通配 CORS）；以 `r.RemoteAddr` 判断回环免 token；非回环缺 Authorization 头返回 401 `unauthorized`，token 错误或未开启远程返回 403 `forbidden`（`crypto/subtle.ConstantTimeCompare` 常量时间比较）；远程 token 去空白后长度须 ≥16，否则启动失败并退出 2；每次控制面调用写 `[cli-audit]` 日志（`command`/`source`/`ok`/`errorCode`/`durationMs`，不记录 args/body/token）。
+- **文档与接入向导**：README、AGENTS、`doc/ai/*`、`doc/usage/*`、开发手册、Web「MCP / CLI 接入」页同步更新控制面开关、远程 token、新子命令与示例；Web 控制台样例改用 `GET /api/lab/sample`，避免浏览器带 `Origin` 调用 `/mcp`。
+
+### ⚠️ 行为变更
+
+- **生产构建默认关闭控制面**：Release 二进制与 Docker 镜像（`prod`）默认禁用 `/mcp` 与 `/cli/v1/*`（返回 403 `cli_disabled`），需显式 `--cli on` 或 `DINGDONG_CLI=1` 开启；业务端点、`/api/lab/*` 既有管理 REST 与 Web 控制台不受影响。
+- **Docker/容器远程访问需显式开启 + token**：容器内监听 `0.0.0.0:18090`，宿主机经端口映射访问通常为非回环对端，需同时使用 `--cli on --cli-remote` 并提供长度 ≥16 的 token（`--cli-token` / `DINGDONG_CLI_TOKEN` / 配置 `remoteToken`），客户端请求携带 `Authorization: Bearer <token>`；回环直连仍免 token。
+- **CLI 失败输出与退出码**：失败改为 stderr `{"ok":false,"error":{"code","message"}}`；连接/超时退出码为 4，401/403 退出码为 3，参数/未知命令为 2，服务端命令失败为 1（成功输出 JSON 形状保持兼容）。
+
 ## [0.3.0] - 2026-12-20
 
 ### ✨ 新功能

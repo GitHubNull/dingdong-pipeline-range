@@ -22,8 +22,8 @@ echo "[3/4] Compiling single binary (linux/amd64 + windows/amd64)..."
 mkdir -p "$OUT_DIR"
 (
   cd "$BACKEND_DIR"
-  CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o "$OUT_DIR/dingdong-pipeline-range" .
-  CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o "$OUT_DIR/dingdong-pipeline-range.exe" .
+  CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w -X dingdong-pipeline-range/backend/internal/buildinfo.Mode=prod" -o "$OUT_DIR/dingdong-pipeline-range" .
+  CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w -X dingdong-pipeline-range/backend/internal/buildinfo.Mode=prod" -o "$OUT_DIR/dingdong-pipeline-range.exe" .
 )
 
 echo "[4/4] Build artifacts:"

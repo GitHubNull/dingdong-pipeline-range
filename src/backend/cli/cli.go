@@ -1,18 +1,17 @@
 package cli
 
 import (
-	"bytes"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"strings"
 	"time"
 )
 
 const DefaultEndpoint = "http://127.0.0.1:18090"
+const DefaultTimeoutMs = 15000
 
 type kvFlags map[string]string
 
@@ -31,11 +30,79 @@ func (k kvFlags) Set(v string) error {
 }
 
 type Options struct {
-	Endpoint string
-	Pretty   bool
+	Endpoint       string
+	EndpointSource string
+	Pretty         bool
+	Token          string
+	TokenSource    string
+	Timeout        time.Duration
+	TimeoutSet     bool
+}
+
+type globalFlags struct {
+	fs        *flag.FlagSet
+	cmd       string
+	endpoint  *string
+	pretty    *bool
+	token     *string
+	tokenFile *string
+	timeoutMs *int
+}
+
+func newGlobalFlags(cmd string) *globalFlags {
+	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	defaultEndpoint := envOr("DINGDONG_CLI_ENDPOINT", envOr("DINGDONG_LAB_ENDPOINT", DefaultEndpoint))
+	g := &globalFlags{fs: fs, cmd: cmd}
+	g.endpoint = fs.String("endpoint", defaultEndpoint, "运行中的靶场地址（环境变量 DINGDONG_CLI_ENDPOINT，兼容 DINGDONG_LAB_ENDPOINT）")
+	fs.StringVar(g.endpoint, "e", defaultEndpoint, "同 --endpoint")
+	g.pretty = fs.Bool("pretty", false, "人类可读输出（工具子命令输出摘要；其余输出缩进 JSON）")
+	g.token = fs.String("token", "", "远程访问 token（也可用 DINGDONG_CLI_TOKEN）")
+	g.tokenFile = fs.String("token-file", "", "从文件读取远程访问 token（也可用 DINGDONG_CLI_TOKEN_FILE）")
+	defaultTimeout := DefaultTimeoutMs
+	g.timeoutMs = &defaultTimeout
+	if cmd != "send" {
+		g.timeoutMs = fs.Int("timeout-ms", DefaultTimeoutMs, "HTTP 请求超时毫秒数")
+	}
+	return g
+}
+
+func (g *globalFlags) finish() (Options, *cliError) {
+	seen := map[string]bool{}
+	g.fs.Visit(func(f *flag.Flag) { seen[f.Name] = true })
+	opts := Options{
+		Endpoint:   strings.TrimRight(strings.TrimSpace(*g.endpoint), "/"),
+		Pretty:     *g.pretty,
+		Timeout:    time.Duration(*g.timeoutMs) * time.Millisecond,
+		TimeoutSet: seen["timeout-ms"] && g.cmd != "send",
+	}
+	switch {
+	case seen["endpoint"] || seen["e"]:
+		opts.EndpointSource = "flag:--endpoint"
+	case strings.TrimSpace(os.Getenv("DINGDONG_CLI_ENDPOINT")) != "":
+		opts.EndpointSource = "env:DINGDONG_CLI_ENDPOINT"
+	case strings.TrimSpace(os.Getenv("DINGDONG_LAB_ENDPOINT")) != "":
+		opts.EndpointSource = "env:DINGDONG_LAB_ENDPOINT"
+	default:
+		opts.EndpointSource = "default"
+	}
+	if opts.Endpoint == "" {
+		return opts, &cliError{code: "invalid_flags", message: "--endpoint 不能为空", exit: 2}
+	}
+	if *g.timeoutMs <= 0 {
+		return opts, &cliError{code: "invalid_flags", message: "--timeout-ms 必须为正整数", exit: 2}
+	}
+	token, source, err := resolveClientToken(*g.token, *g.tokenFile)
+	if err != nil {
+		return opts, &cliError{code: "token_file_error", message: err.Error(), exit: 2}
+	}
+	opts.Token = token
+	opts.TokenSource = source
+	return opts, nil
 }
 
 func Run(args []string, stdout, stderr io.Writer) int {
+	args = NormalizeArgs(args)
 	if len(args) == 0 {
 		printUsage(stderr)
 		return 2
@@ -45,12 +112,26 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		printUsage(stdout)
 		return 0
 	}
-	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
-	endpoint := fs.String("endpoint", envOr("DINGDONG_LAB_ENDPOINT", DefaultEndpoint), "运行中的靶场地址")
-	pretty := fs.Bool("pretty", false, "输出人类可读摘要（默认输出机器可读 JSON）")
-	fs.StringVar(endpoint, "e", *endpoint, "同 --endpoint")
+	switch cmd {
+	case "info", "sample", "send", "records", "record", "records_reset", "logs":
+		return runToolCommand(cmd, args[1:], stdout, stderr)
+	case "status":
+		return runStatus(args[1:], stdout, stderr)
+	case "invoke":
+		return runInvoke(args[1:], stdout, stderr)
+	case "token":
+		return runToken(args[1:], stdout, stderr)
+	case "doctor":
+		return runDoctor(args[1:], stdout, stderr)
+	default:
+		writeCLIError(stderr, false, cliError{code: "unknown_command", message: fmt.Sprintf("未知子命令 %q", cmd), exit: 2})
+		return 2
+	}
+}
 
+func runToolCommand(cmd string, args []string, stdout, stderr io.Writer) int {
+	g := newGlobalFlags(cmd)
+	fs := g.fs
 	var build func() map[string]any
 	query := kvFlags{}
 	headers := kvFlags{}
@@ -124,20 +205,22 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		build = func() map[string]any {
 			return compactMap(map[string]any{"level": *level, "scenario": *scenario, "record_id": *recordID, "limit": *limit, "since_seq": *sinceSeq, "wait_ms": *waitMs})
 		}
-	default:
-		writeCLIError(stdout, stderr, *pretty, "unknown_command", fmt.Sprintf("未知子命令 %q", cmd))
-		return 2
 	}
 
-	parseArgs := args[1:]
+	parseArgs := args
 	var positional []string
 	if cmd == "record" && len(parseArgs) > 0 && !strings.HasPrefix(parseArgs[0], "-") {
 		positional = append(positional, parseArgs[0])
 		parseArgs = parseArgs[1:]
 	}
 	if err := fs.Parse(parseArgs); err != nil {
-		writeCLIError(stdout, stderr, *pretty, "invalid_flags", err.Error())
+		writeCLIError(stderr, *g.pretty, cliError{code: "invalid_flags", message: err.Error(), exit: 2})
 		return 2
+	}
+	opts, cerr := g.finish()
+	if cerr != nil {
+		writeCLIError(stderr, opts.Pretty, *cerr)
+		return cerr.exit
 	}
 	toolArgs := build()
 	if cmd == "record" && len(positional) > 0 {
@@ -146,11 +229,10 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 
-	opts := Options{Endpoint: strings.TrimRight(*endpoint, "/"), Pretty: *pretty}
-	res, err := callTool(opts, cmd, toolArgs)
-	if err != nil {
-		writeCLIError(stdout, stderr, opts.Pretty, err.code, err.message)
-		return 1
+	res, cerr := invokeCommand(opts, cmd, toolArgs)
+	if cerr != nil {
+		writeCLIError(stderr, opts.Pretty, *cerr)
+		return cerr.exit
 	}
 	if opts.Pretty {
 		printPretty(stdout, cmd, res)
@@ -162,67 +244,28 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-type cliError struct {
-	code    string
-	message string
+type cliErrorBody struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
 }
 
-func callTool(opts Options, name string, args map[string]any) (map[string]any, *cliError) {
-	payload := map[string]any{
-		"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-		"params": map[string]any{"name": name, "arguments": args},
-	}
-	raw, _ := json.Marshal(payload)
-	timeout := 15 * time.Second
-	if wm, ok := args["wait_ms"].(int); ok && wm > 0 {
-		timeout = time.Duration(wm)*time.Millisecond + 10*time.Second
-	}
-	client := &http.Client{Timeout: timeout, Transport: &http.Transport{Proxy: nil}}
-	resp, err := client.Post(opts.Endpoint+"/mcp", "application/json", bytes.NewReader(raw))
-	if err != nil {
-		return nil, &cliError{"connection_failed", fmt.Sprintf("无法连接靶场 %s（请先启动 serve）: %v", opts.Endpoint, err)}
-	}
-	defer resp.Body.Close()
-	var rpcResp struct {
-		Result struct {
-			IsError           bool           `json:"isError"`
-			StructuredContent map[string]any `json:"structuredContent"`
-		} `json:"result"`
-		Error *struct {
-			Code    int    `json:"code"`
-			Message string `json:"message"`
-		} `json:"error"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&rpcResp); err != nil {
-		return nil, &cliError{"invalid_response", "靶场返回了非 JSON-RPC 响应"}
-	}
-	if rpcResp.Error != nil {
-		return nil, &cliError{fmt.Sprintf("rpc_%d", rpcResp.Error.Code), rpcResp.Error.Message}
-	}
-	if rpcResp.Result.IsError {
-		code, msg := "tool_error", "工具调用失败"
-		if em, ok := rpcResp.Result.StructuredContent["error"].(map[string]any); ok {
-			if c, ok := em["code"].(string); ok {
-				code = c
-			}
-			if m, ok := em["message"].(string); ok {
-				msg = m
-			}
-		}
-		return nil, &cliError{code, msg}
-	}
-	if rpcResp.Result.StructuredContent == nil {
-		return map[string]any{}, nil
-	}
-	return rpcResp.Result.StructuredContent, nil
+type cliErrorEnvelope struct {
+	OK    bool         `json:"ok"`
+	Error cliErrorBody `json:"error"`
 }
 
-func writeCLIError(stdout, stderr io.Writer, pretty bool, code, msg string) {
+func writeCLIError(stderr io.Writer, pretty bool, err cliError) {
+	if err.code == "" {
+		err.code = "command_failed"
+	}
+	enc := json.NewEncoder(stderr)
 	if pretty {
-		fmt.Fprintf(stderr, "错误 [%s]: %s\n", code, msg)
-		return
+		enc.SetIndent("", "  ")
 	}
-	_ = json.NewEncoder(stdout).Encode(map[string]any{"error": map[string]any{"code": code, "message": msg}})
+	_ = enc.Encode(cliErrorEnvelope{
+		OK:    false,
+		Error: cliErrorBody{Code: err.code, Message: err.message},
+	})
 }
 
 func compactMap(in map[string]any) map[string]any {
@@ -241,26 +284,4 @@ func envOr(key, def string) string {
 		return v
 	}
 	return def
-}
-
-func printUsage(w io.Writer) {
-	fmt.Fprint(w, `叮咚流水线靶场 CLI / 服务入口
-
-用法:
-  dingdong-pipeline-range [serve] [--host 127.0.0.1] [--port 18090]   启动靶场服务（默认命令）
-  dingdong-pipeline-range <tool> [flags]                              调用调试工具（默认输出 JSON）
-
-全局工具参数:
-  --endpoint, -e <url>   运行中的靶场地址（默认 http://127.0.0.1:18090，环境变量 DINGDONG_LAB_ENDPOINT）
-  --pretty               输出人类可读摘要
-
-7 个调试子命令（与 MCP 工具一一对应）:
-  info           [--scenario s1]
-  sample         --scenario s1 [--algorithm aes-128-cbc] [--encoding base64|hex] [--order c1c3c2|c1c2c3] [--variant v] [--codec c]
-  send           --method POST --path /api/lab/... [--query k=v] [--header 'K:V'] [--body text | --body-base64 b64] [--proxy http://127.0.0.1:8080] [--follow-redirects] [--timeout-ms 10000]
-  records        [--scenario s1] [--limit 20] [--since-id rec-000001] [--validation-ok true|false] [--wait-ms 5000]
-  record         <id> | --id rec-000001
-  records_reset
-  logs           [--level warn] [--scenario s1] [--record-id id] [--limit 50] [--since-seq 0] [--wait-ms 5000]
-`)
 }

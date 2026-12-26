@@ -17,13 +17,14 @@
 
 ### 新增 MCP / CLI 工具（需用户确认契约变更）
 1. 在 `tools/registry.go` 的 `toolNames`、`Definitions()` 与 `dispatch` 中注册，并编写 JSON Schema 与参数边界校验。
-2. 在 `cli/cli.go` 增加同名子命令（保持 1:1），更新 `test/mcp_cli_test.go` 的名称列表与一致性断言。
+2. 在 `cli/cli.go` 增加同名子命令（保持 1:1，默认经 `POST /cli/v1/invoke` 调用），更新 `test/mcp_cli_test.go`
+   的名称列表与一致性断言；控制面相关改动同步 `test/cli_control_test.go` / `test/cli_client_test.go`。
 3. 同步更新 `AccessView.vue`、`doc/ai/api-and-mcp-contract.md`、`doc/usage/automation.md` 与 `README.md`。
 
 ## 2. 测试规约
 
 - **Go 测试位置**：全部放在 `/test/`（`module dingdong-pipeline-range/test`，`replace dingdong-pipeline-range/backend => ../src/backend`）。
-  后端包保持可导出，不使用 `internal/`。
+  后端包保持可导出，唯一例外是 `src/backend/internal/buildinfo`（发布构建 ldflags 注入 profile，外部测试不导入）。
 - **运行命令**：
   ```bash
   ./scripts/test.sh                                  # 完整门禁（含 -race、vitest、vue-tsc、vite build）
@@ -38,6 +39,10 @@
 ## 2.5 发版流水线（GitHub Actions）
 
 - **工作流**：`.github/workflows/release.yml`；Release Notes 脚本：`.github/scripts/gen-release-notes.sh`；教程生成器：`scripts/docs/build_guide.mjs`；镜像定义：根目录 `Dockerfile` 与 `deploy/docker-compose.yml`。
+- **构建 profile 注入**：`scripts/build.sh`、`scripts/build.ps1`、`Dockerfile` 与 `.github/workflows/release.yml` 的 `go build` 均通过
+  `-ldflags "-s -w -X dingdong-pipeline-range/backend/internal/buildinfo.Mode=prod"` 注入 `prod`；`go run` / `scripts/dev.sh` 保持 `dev`。
+  prod 构建默认关闭 `/mcp` 与 `/cli/v1/*`，因此 Release 解包冒烟与 Docker 冒烟必须显式带 `--cli on`（Docker 走宿主机映射时还需
+  `--cli-remote` + `DINGDONG_CLI_TOKEN`，≥16 位）。
 - **改版本发版三步**：同步 `src/backend/crypto/keys.go` 的 `Version`、`src/frontend/package.json` 与 `scripts/docs/package.json` 的 `version`（前两者必须等于 Tag 去掉 `v`/预发布/`+build` 后的基础版本，否则 `validate` job 拒绝）→ 更新 `CHANGELOG.md` 与 `doc/usage/*.md` 并推送主分支 → 打附注 Tag `git tag -a vX.Y.Z` 并推送。
 - **本地预检**：
   - 工作流：用 PyYAML 提取所有 `run:` 块执行 `bash -n`，并检查 `.github/scripts/*.sh`；远端可用 `gh workflow run release.yml --ref main -f tag=<已有tag> -f dry_run=true` 完整预演。
@@ -69,3 +74,8 @@
      （S1 为 `hex`）、`inputEncoding=base64`、`outputEncoding=raw` 以及钩子顺序（S5-B）。
 3. **MCP 客户端连不上 `/mcp`？**
    - 确认使用 Streamable HTTP（URL 方式）而非 stdio；确认靶场进程正在监听 `18090`（`curl http://127.0.0.1:18090/api/lab/health`）。
+   - `403 cli_disabled`：prod/Release/Docker 构建默认关闭控制面，改用 `--cli on` 或 `DINGDONG_CLI=1` 启动。
+   - `403 origin_forbidden`：请求携带了 `Origin` 头（浏览器/某些客户端会带）；控制面一律拒绝，改用 CLI/非浏览器客户端。
+   - `401 unauthorized` / `403 forbidden`：非回环对端需 `--cli-remote`（或 `DINGDONG_CLI_REMOTE=1`/配置 `remoteEnabled: true`）
+     与去空白后长度 ≥16 的 token，并携带 `Authorization: Bearer <token>`；核验 `r.RemoteAddr` 而非 `X-Forwarded-For`。
+   - 用 `./dingdong-pipeline-range doctor --pretty` 可查看 endpoint/token 来源、连通性与鉴权结果；审计日志见 stderr `[cli-audit]`。

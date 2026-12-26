@@ -35,20 +35,10 @@ export const api = {
   },
   record: (id: string) => request<LabRecordDetail>(`/api/lab/records/${encodeURIComponent(id)}`),
   reset: () => request<{ ok: boolean; cleared: number }>('/api/lab/records/reset', { method: 'POST', body: '{}' }),
-  sample: (scenario: string, opts: Record<string, string> = {}) =>
-    request<SampleResponse>('/mcp', {
-      method: 'POST',
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id: Date.now(),
-        method: 'tools/call',
-        params: { name: 'sample', arguments: { scenario, ...opts } },
-      }),
-    }).then((r: any) => {
-      if (r.error) throw new ApiError(`rpc_${r.error.code}`, r.error.message, 400)
-      if (r.result?.isError) throw new ApiError(r.result.structuredContent?.error?.code || 'tool_error', r.result.structuredContent?.error?.message || 'sample failed', 400)
-      return r.result.structuredContent as SampleResponse
-    }),
+  sample: (scenario: string, opts: Record<string, string> = {}) => {
+    const q = new URLSearchParams({ scenario, ...opts })
+    return request<SampleResponse>(`/api/lab/sample?${q.toString()}`)
+  },
   sendSample: async (sample: SampleResponse['request']): Promise<SendResponse> => {
     const q = new URLSearchParams(sample.query || {})
     const qs = q.toString()

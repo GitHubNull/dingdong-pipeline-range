@@ -154,7 +154,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p tmp/build
-          (cd src/backend && go build -trimpath -ldflags="-s -w" -o "$GITHUB_WORKSPACE/tmp/build/dingdong-pipeline-range${EXT}" .)
+          (cd src/backend && go build -trimpath -ldflags="-s -w -X dingdong-pipeline-range/backend/internal/buildinfo.Mode=prod" -o "$GITHUB_WORKSPACE/tmp/build/dingdong-pipeline-range${EXT}" .)
       - name: 打包发布压缩包
         env:
           TAG: ${{ needs.validate.outputs.tag }}
@@ -188,7 +188,7 @@ jobs:
           tar -xzf "dist/${PKG}.tar.gz" -C tmp/smoke
           BIN="$PWD/tmp/smoke/${PKG}/dingdong-pipeline-range"
           LOG="$PWD/tmp/smoke/server.log"
-          "$BIN" serve --host 127.0.0.1 --port 18099 > "$LOG" 2>&1 &
+          "$BIN" serve --host 127.0.0.1 --port 18099 --cli on > "$LOG" 2>&1 &
           SRV_PID=$!
           trap 'kill "$SRV_PID" 2>/dev/null || true; wait "$SRV_PID" 2>/dev/null || true' EXIT
           READY=false
@@ -356,9 +356,12 @@ jobs:
           set -euo pipefail
           docker pull "${IMAGE}@${DIGEST}"
           [[ "$(docker image inspect "${IMAGE}@${DIGEST}" --format '{{.Config.User}}')" == "10001:10001" ]]
+          TOKEN="docker-smoke-token-0123456789abcdef"
           docker run -d --name range-smoke \
             --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
-            -p 127.0.0.1:18098:18090 "${IMAGE}@${DIGEST}"
+            -e DINGDONG_CLI_TOKEN="${TOKEN}" \
+            -p 127.0.0.1:18098:18090 "${IMAGE}@${DIGEST}" \
+            serve --host 0.0.0.0 --port 18090 --cli on --cli-remote
           trap 'docker logs range-smoke || true; docker rm -f range-smoke > /dev/null 2>&1 || true' EXIT
           READY=false
           for _ in $(seq 1 30); do
@@ -377,6 +380,7 @@ jobs:
           mkdir -p tmp/docker-smoke
           tar -xzf tmp/cli-artifact/*.tar.gz -C tmp/docker-smoke
           BIN="$(find tmp/docker-smoke -maxdepth 2 -type f -name dingdong-pipeline-range)"
+          export DINGDONG_CLI_TOKEN="${TOKEN}"
           "$BIN" records_reset --endpoint http://127.0.0.1:18098 > /dev/null
           "$BIN" sample --scenario s1 --endpoint http://127.0.0.1:18098 > tmp/docker-smoke/s1.json
           BODY="$(python3 -c 'import json;print(json.load(open("tmp/docker-smoke/s1.json"))["request"]["body"])')"

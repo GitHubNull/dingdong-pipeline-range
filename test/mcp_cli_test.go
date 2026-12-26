@@ -178,6 +178,8 @@ func TestCLIAndMCPContractParity(t *testing.T) {
 		var m map[string]any
 		if out.Len() > 0 {
 			_ = json.Unmarshal(out.Bytes(), &m)
+		} else if errBuf.Len() > 0 {
+			_ = json.Unmarshal(errBuf.Bytes(), &m)
 		}
 		return code, m
 	}

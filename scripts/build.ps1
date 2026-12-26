@@ -24,7 +24,7 @@ New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 Push-Location $BackendDir
 try {
   $env:CGO_ENABLED = '0'
-  go build -trimpath -ldflags='-s -w' -o (Join-Path $OutDir 'dingdong-pipeline-range.exe') .
+  go build -trimpath -ldflags='-s -w -X dingdong-pipeline-range/backend/internal/buildinfo.Mode=prod' -o (Join-Path $OutDir 'dingdong-pipeline-range.exe') .
   if ($LASTEXITCODE -ne 0) { throw 'go build failed' }
 } finally {
   Pop-Location

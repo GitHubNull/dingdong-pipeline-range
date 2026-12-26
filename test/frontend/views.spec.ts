@@ -57,12 +57,15 @@ describe('views', () => {
     toasts.splice(0, toasts.length)
   })
 
-  it('AccessView renders MCP config, 7 CLI commands and REST endpoints', () => {
+  it('AccessView renders MCP config, CLI commands and REST endpoints', () => {
     const wrapper = mount(AccessView, { props: { meta } })
     expect(wrapper.text()).toContain('http://127.0.0.1:18090/mcp')
     expect(wrapper.text()).toContain('"dingdong-pipeline-range"')
     expect(wrapper.findAll('.cli-item')).toHaveLength(7)
-    expect(wrapper.findAll('.api-row').length).toBeGreaterThanOrEqual(6)
+    expect(wrapper.findAll('.cli-extra-item')).toHaveLength(4)
+    expect(wrapper.text()).toContain('doctor')
+    expect(wrapper.text()).toContain('--cli-remote')
+    expect(wrapper.findAll('.api-row').length).toBeGreaterThanOrEqual(8)
   })
 
   it('LabView 左侧导航点击后滚动到对应的场景卡片并高亮', async () => {

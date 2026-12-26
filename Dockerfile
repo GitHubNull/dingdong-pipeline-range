@@ -17,7 +17,7 @@ RUN cd src/backend && go mod download
 COPY src/backend/ ./src/backend/
 COPY --from=frontend /build/frontend/dist ./src/backend/web/dist
 RUN cd src/backend && CGO_ENABLED=0 GOOS="${TARGETOS}" GOARCH="${TARGETARCH}" \
-    go build -trimpath -ldflags="-s -w" -o /out/dingdong-pipeline-range .
+    go build -trimpath -ldflags="-s -w -X dingdong-pipeline-range/backend/internal/buildinfo.Mode=prod" -o /out/dingdong-pipeline-range .
 
 FROM alpine:3.21
 RUN apk add --no-cache ca-certificates tzdata \

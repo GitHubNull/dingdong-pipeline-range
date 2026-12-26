@@ -13,8 +13,10 @@
 ## 快速事实卡
 
 - **仓库根目录**：`/home/wgh/dev/cross_platform_app/dingdong-pipeline-range`
-- **默认地址**：`http://127.0.0.1:18090`（Web `/`、REST `/api/lab/*`、MCP `/mcp`）
+- **默认地址**：`http://127.0.0.1:18090`（Web `/`、REST `/api/lab/*`、MCP `/mcp`、CLI 控制面 `/cli/v1/*`）
 - **单二进制入口**：`tmp/build/dingdong-pipeline-range`（Linux）、`tmp/build/dingdong-pipeline-range.exe`（Windows）
-- **核心模块**：`server`（HTTP 边界）→ `scenarios`（S1–S14 业务）→ `crypto` / `codecs`（算法原语）→ `store`（内存环形缓冲）
-- **AI 入口**：`tools.Service`（7 工具）同时挂载到 `/mcp`、`cli` 与 `/api/lab/*` 管理接口
+- **核心模块**：`server`（HTTP 边界）→ `control`（控制面访问策略/审计）→ `scenarios`（S1–S14 业务）→ `crypto` / `codecs`（算法原语）→ `store`（内存环形缓冲）
+- **AI 入口**：`tools.Service`（7 工具）同时挂载到 `/cli/v1/invoke`、`/mcp`、`cli` 与 `/api/lab/*` 管理接口；
+  `/mcp` 与 `/cli/v1/*` 共用 `cliconfig` 开关与鉴权策略（dev 默认开、prod 默认关；回环免 token、非回环需
+  `--cli-remote` + ≥16 位 token；带 `Origin` 403）
 - **验收基线**：`./scripts/test.sh` 全绿 + 真实浏览器黄金路径零控制台报错

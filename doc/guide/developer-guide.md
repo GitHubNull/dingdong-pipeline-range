@@ -15,15 +15,18 @@
 ```text
 dingdong-pipeline-range/
 ├── src/
-│   ├── backend/            # Go 源码（可导入普通包，不用 internal/）
+│   ├── backend/            # Go 源码（可导入普通包；仅 internal/buildinfo 例外）
 │   │   ├── crypto/         # 对称/非对称/国密/摘要与公开常量
 │   │   ├── codecs/         # 11 种编解码
 │   │   ├── scenarios/      # S1–S14 业务、路由、元数据与样例
 │   │   ├── store/          # 记录与日志内存环形缓冲 + 长轮询通知
 │   │   ├── tools/          # 7 个工具（MCP/CLI/REST 共用核心）
 │   │   ├── mcp/            # MCP Streamable HTTP 处理器
+│   │   ├── control/        # 控制面访问策略（开关/Origin/回环/Bearer）+ /cli/v1/* + 审计
+│   │   ├── cliconfig/      # CLI 配置 YAML/环境/参数优先级与校验
+│   │   ├── internal/buildinfo/ # 构建 profile（dev 默认；发布注入 -X ...Mode=prod）
 │   │   ├── server/         # HTTP 服务、捕获、诊断头、恢复中间件
-│   │   ├── cli/            # 7 个 CLI 子命令
+│   │   ├── cli/            # 7 工具子命令 + status/doctor/invoke/token 客户端
 │   │   └── web/            # embed.go + dist/（构建时由前端 dist 同步）
 │   └── frontend/           # Vue 3 + Vite 工程
 ├── test/                   # 全部测试：Go（*_test.go）与前端（frontend/*.spec.ts）
@@ -72,7 +75,7 @@ dingdong-pipeline-range/
 ```
 
 流程：`vue-tsc + vite build` → 清空并同步 `src/frontend/dist/` 到 `src/backend/web/dist/` →
-`CGO_ENABLED=0 go build -trimpath -ldflags="-s -w"` 生成：
+`CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X dingdong-pipeline-range/backend/internal/buildinfo.Mode=prod"` 生成：
 
 - `tmp/build/dingdong-pipeline-range`（Linux amd64，约 8.9 MB）
 - `tmp/build/dingdong-pipeline-range.exe`（Windows amd64，约 9.1 MB）
@@ -122,14 +125,16 @@ dingdong-pipeline-range/
    - 实验台 S1 点击「发送样例请求」→ HTTP 200 且提示「与发出字节一致」。
    - 检查台出现 `rec-000001`（请求 88 B / 响应 152 B），打开详情弹窗能看到明文与 HEX/UTF-8 切换。
    - 「MCP / CLI 接入」页正常展示配置；切换 `EN`/`中` 无异常；浏览器控制台零 error / warn。
-5. 运行一次 CLI 冒烟：`records_reset → sample → send → records --scenario s1 --wait-ms 5000 → logs → record → records_reset`（覆盖「先发后等」长轮询）。
+5. 运行一次 CLI 冒烟：`records_reset → sample → send → records --scenario s1 --wait-ms 5000 → logs → record → records_reset`（覆盖「先发后等」长轮询）；
+   dev 构建默认开启控制面，prod 构建需在服务端加 `--cli on`（远程再配置 token）。
 6. 本地运行 `node scripts/docs/build_guide.mjs` 与 `docker build`，确认 HTML 无外部资源加载、PDF 为 A4 且 `pdffonts` 含已嵌入的 `NotoSansCJKsc` 字体（不能只看本机预览，本机装有 CJK 字体可能掩盖 CI 缺字体问题），容器以 `10001:10001` 健康运行。
 7. 若变更了接口、场景或目录，同步更新 `README.md`、`AGENTS.md`、`doc/ai/*`、`doc/usage/*` 与 `doc/guide/*`。
 
 ## 6. 设计取舍备忘
 
 - **为什么不用 `internal/`？** 用户要求所有测试代码独立放在仓库根目录 `/test/` 下；Go 的 `internal/` 会阻止外部模块导入，
-  因此后端采用可导出的普通包结构，并通过 `test/go.mod` 的 `replace` 引用。
+  因此后端采用可导出的普通包结构，并通过 `test/go.mod` 的 `replace` 引用。唯一例外是 `src/backend/internal/buildinfo`：
+  仅由后端包读取构建 profile（发布 ldflags 注入 `Mode=prod`），外部测试不导入。
 - **为什么 `go:embed` 需要同步 `dist`？** Go 不允许 `embed` 引用包目录之外的文件（`../../frontend/dist`），
   因此构建脚本会将前端产物复制到 `src/backend/web/dist/`；该目录除 `.gitkeep` 外均被 gitignore。
 - **为什么 `send` 不提供任意 URL？** 靶场仅用于本机流水线验证。将目标限制为 `/api/lab/*` 且代理限制为回环地址，
